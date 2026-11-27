@@ -151,7 +151,6 @@ function parseFile(bytes: Buffer, source: string, options: LoadRulesOptions): un
     return parseYaml(text, {
       uniqueKeys: true,
       maxAliasCount: options.maxAliasCount ?? 100,
-      prettyErrors: false,
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

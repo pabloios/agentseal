@@ -1,6 +1,6 @@
 import type { Finding, Report, Severity } from '@agentseal/core';
 import { describe, expect, it } from 'vitest';
-import { renderHuman, shouldUseColor } from '../src/render.js';
+import { renderHuman, shouldUseColor, toJsonReport } from '../src/render.js';
 
 function finding(ruleId: string, severity: Severity, path: string, message: string): Finding {
   return {
@@ -44,6 +44,7 @@ const report: Report = {
   },
   findings,
   skipped: [],
+  inventorySkips: [],
   limits: { truncated: false, artifactsScanned: 2, bytesRead: 10 },
 };
 
@@ -61,6 +62,47 @@ describe('renderHuman', () => {
 
     expect(output).toContain('\u001b[31mHIGH    \u001b[39m');
     expect(output).toContain('\u001b[33mMEDIUM  \u001b[39m');
+  });
+
+  it('reports skipped inventory paths and reasons', () => {
+    const inventorySkips = [
+      { path: 'link.md', reason: 'symlink-escape' as const },
+      { path: 'large.md', reason: 'size' as const },
+    ];
+    const output = renderHuman(
+      {
+        ...report,
+        inventorySkips,
+      },
+      { color: false },
+    );
+    const serialized = JSON.parse(JSON.stringify(toJsonReport({ ...report, inventorySkips })));
+
+    expect(output).toContain('SKIPPED INVENTORY');
+    expect(output).toContain(`${JSON.stringify('link.md')}  symlink-escape`);
+    expect(output).toContain(`${JSON.stringify('large.md')}  size`);
+    expect(serialized.inventorySkips).toEqual(inventorySkips);
+  });
+
+  it('escapes control characters in skipped paths for terminal output', () => {
+    const unsafePath = 'line\nnext\u001b[2J';
+    const output = renderHuman(
+      {
+        ...report,
+        inventorySkips: [{ path: unsafePath, reason: 'unreadable' }],
+      },
+      { color: false },
+    );
+
+    expect(output).toContain(`${JSON.stringify(unsafePath)}  unreadable`);
+    expect(output).not.toContain(unsafePath);
+  });
+
+  it('renders older schema-v1 reports without inventory skips', () => {
+    const legacyReport = { ...report };
+    delete legacyReport.inventorySkips;
+
+    expect(renderHuman(legacyReport, { color: false })).not.toContain('SKIPPED INVENTORY');
   });
 
   it('quiet output contains findings only and is empty for a clean report', () => {

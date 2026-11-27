@@ -328,13 +328,13 @@ Cada hito termina en un release publicable con demo reproducible. La columna **H
 
 **Tareas**
 
-- [ ] T1.1 `inventory`: resolución de raíz con `realpath`, rechazo de symlinks que escapan del root, detección de loops (`visited inodes`), límites (5 000 archivos, 1 MB/archivo, profundidad 12). **Algoritmo, manifiesto de superficies y 20 vectores de test en `agentseal-inventory-v1.md`.**
-- [ ] T1.2 `inventory`: 11+ superficies — `CLAUDE.md`, `CLAUDE.local.md`, `.claude/settings.json`, `.claude/settings.local.json`, `.claude/hooks/**`, `SKILL.md` (incluye `**/skills/*/SKILL.md`), `AGENTS.md`, `.cursorrules`, `.cursor/rules/**/*.mdc`, `.github/copilot-instructions.md`, `.gemini/settings.json`, `.mcp.json`, `agentseal.config.json`.
-- [ ] T1.3 `unicode`: clasificación por categorías — Cf (invisibles/bidi), tag chars (U+E0000–E007F), variación selectora, homoglyphs confundibles. Reporta offset + codepoint + categoría. **Nunca reescribe el archivo.**
-- [ ] T1.4 `digest`: SHA-256 sobre bytes crudos; `sha256Normalized` solo como campo de diagnóstico; detección de CRLF/BOM/no-UTF8 reportada, no corregida.
-- [ ] T1.5 Detección estática de configs peligrosas: `ANTHROPIC_BASE_URL` (y equivalentes por proveedor), `Bash(*)`, `bypassPermissions`, `approvalMode: "never"`, `curl|sh`/`wget|sh`, escritura fuera de workspace, `permissions.additionalDirectories` amplios, MCP con `command` relativo o `args` con secretos inline.
-- [ ] T1.6 `rules/loader`: parseo YAML con Zod strict (`additionalProperties: false`), error con línea/columna, `id` único, prefijo por pack.
-- [ ] T1.7 `rules/evaluator`: intérprete de predicados cerrado (sin eval, sin regex sobre input del usuario más allá del propio patrón de regla declarado y acotado a 200 chars).
+- [ ] T1.1 `inventory`: resolución de raíz con `realpath`, no seguir symlinks (incluidos los que escapan del root), límites (5 000 archivos, 1 MiB/archivo, profundidad 12). Los symlinks y archivos sobredimensionados se omiten y se reportan en JSON y consola, sin convertir un skip seguro en error de entorno. **Algoritmo, manifiesto y cobertura real documentados en `docs/inventory-v1.md`; queda pendiente validar los vectores en CI multiplataforma.**
+- [x] T1.2 `inventory`: 11+ superficies — `CLAUDE.md`, `CLAUDE.local.md`, `.claude/settings.json`, `.claude/settings.local.json`, `.claude/hooks/**`, `SKILL.md` (incluye `**/skills/*/SKILL.md`), `AGENTS.md`, `.cursorrules`, `.cursor/rules/**/*.mdc`, `.github/copilot-instructions.md`, `.gemini/settings.json`, `.mcp.json`, `agentseal.config.json`.
+- [x] T1.3 `unicode`: clasificación por categorías — Cf (invisibles/bidi), tag chars (U+E0000–E007F), variación selectora, homoglyphs confundibles y controles. Reporta offset + codepoint + categoría. **Nunca reescribe el archivo.**
+- [x] T1.4 `digest`: SHA-256 sobre bytes crudos; `digestNormalized` solo como campo de diagnóstico; detección de CRLF/BOM/no-UTF8 reportada, no corregida.
+- [x] T1.5 Detección estática de configs peligrosas: `ANTHROPIC_BASE_URL` (y equivalentes por proveedor), `Bash(*)`, `bypassPermissions`, `approvalMode: "never"`, `curl|sh`/`wget|sh`, escritura fuera de workspace, `permissions.additionalDirectories` amplios, MCP con `command` relativo o `args` con secretos inline.
+- [ ] T1.6 `rules/loader`: validación YAML estricta con errores útiles por archivo/campo; los errores de sintaxis incluyen línea/columna e IDs duplicados se rechazan dentro y entre packs. La validación manual es intencional para conservar rutas de campo accionables. **Pendiente:** definir y exigir prefijo por pack; se difiere hasta definir metadatos/namespace de packs.
+- [x] T1.7 `rules/evaluator`: intérprete de predicados cerrado (sin eval, sin regex sobre input del usuario más allá del propio patrón de regla declarado y acotado a 200 chars).
 - [x] T1.8 `reporters/console`: salida legible con severidad por color, agrupación por artefacto, `--quiet`, `--json`, `NO_COLOR`.
 - [x] T1.9 `config`: `agentseal.config.json` + `--baseline` para adoptar sin ruido histórico.
 - [x] T1.10 25 reglas iniciales en `policies/` con fixture positivo y negativo cada una.
@@ -342,7 +342,7 @@ Cada hito termina en un release publicable con demo reproducible. La columna **H
 **Criterios de aceptación**
 - `scan` sobre el corpus `benchmarks/clean/` (20 repos legítimos) → 0 findings `high`+.
 - Cada una de las 25 reglas tiene su par de fixtures ejecutándose en CI.
-- Path traversal: test con symlink que apunta a `~/.ssh`, symlink loop, archivo de 2 GB, nombre con `..` codificado → todos rechazados con código `3`.
+- Path safety: los symlinks y archivos sobre el límite se omiten con motivo en el reporte; no producen código `3`. Los errores de raíz siguen usando código `2`.
 - Cobertura ≥ 85 % en `packages/core`.
 - Presupuesto: 500 artefactos < 1.5 s en CI.
 

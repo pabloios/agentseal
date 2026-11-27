@@ -229,6 +229,7 @@ export function buildReport(options: BuildReportOptions): Report {
     },
     findings: evaluation.findings,
     skipped: evaluation.skipped,
+    inventorySkips: inventory.skipped.map(({ path, reason }) => ({ path, reason })),
     limits: {
       truncated: inventory.truncated,
       artifactsScanned: inventory.artifacts.length,

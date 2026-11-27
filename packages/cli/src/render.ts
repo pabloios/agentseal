@@ -73,6 +73,15 @@ export function renderHuman(report: Report, options: RenderHumanOptions = {}): s
     lines.push('');
   }
 
+  const inventorySkips = report.inventorySkips ?? [];
+  if (!quiet && inventorySkips.length > 0) {
+    lines.push('SKIPPED INVENTORY');
+    for (const skipped of inventorySkips) {
+      lines.push(`  ${JSON.stringify(skipped.path)}  ${skipped.reason}`);
+    }
+    lines.push('');
+  }
+
   return lines.length === 0 ? '' : `${lines.join('\n')}\n`;
 }
 

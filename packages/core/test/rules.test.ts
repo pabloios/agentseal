@@ -243,6 +243,17 @@ remediation: Esto no deberia cargar nunca.
     ).rejects.toThrow(/invalid YAML/);
   });
 
+  it('includes the YAML syntax error location', async () => {
+    const dir = await rulesDir({
+      'bad.yaml': 'id: AS-CC-901\nversion: [\nunclosed\n',
+    });
+
+    await expect(loadRulesFromDir(dir)).rejects.toMatchObject({
+      source: 'bad.yaml',
+      message: expect.stringContaining('line 3, column 1'),
+    });
+  });
+
   it('ignores non-YAML files', async () => {
     const dir = await rulesDir({
       'good.yaml': toYaml(baseRule()),

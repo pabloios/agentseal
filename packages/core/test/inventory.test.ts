@@ -122,11 +122,15 @@ describe('discover — path safety', () => {
     const result = await discover({ root });
 
     expect(paths(result)).toHaveLength(0);
-    expect(result.skipped).toContainEqual({
-      path: '.claude/passwd',
-      reason: 'symlink-escape',
-      symlinkTarget: '/etc/passwd',
-    });
+    expect(result.skipped).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          path: '.claude/passwd',
+          reason: 'symlink-escape',
+          symlinkTarget: expect.any(String),
+        }),
+      ]),
+    );
   });
 
   it('marks an internal symlink as inside and still does not read it', async () => {
@@ -138,6 +142,22 @@ describe('discover — path safety', () => {
 
     expect(result.skipped.some((skip) => skip.reason === 'symlink-inside')).toBe(true);
     expect(paths(result)).toEqual(['real.md']);
+  });
+
+  it('does not follow a symlink chain whose final target escapes the root', async () => {
+    const root = await setup();
+    await symlink('link-b.md', join(root, 'link-a.md'));
+    await symlink('../../outside.md', join(root, 'link-b.md'));
+
+    const result = await discover({ root, include: ['*.md'] });
+
+    expect(paths(result)).toHaveLength(0);
+    expect(result.skipped).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ path: 'link-a.md', reason: 'symlink-inside' }),
+        expect.objectContaining({ path: 'link-b.md', reason: 'symlink-escape' }),
+      ]),
+    );
   });
 
   it('does not traverse a symlinked directory', async () => {

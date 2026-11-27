@@ -1,4 +1,5 @@
-import { chmod } from 'node:fs/promises';
+import { chmod, symlink, truncate } from 'node:fs/promises';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   buildReport,
@@ -211,6 +212,30 @@ describe('scan (static rules over the inventory)', () => {
     );
   });
 
+  it('reports inventory skips without exposing raw symlink targets', async () => {
+    const root = await setup({ 'CLAUDE.md': 'safe' });
+    const largeFile = await put(root, 'large.md', '');
+    await truncate(largeFile, 2 * 1024 * 1024 * 1024);
+    await symlink('../outside.md', join(root, 'link.md'));
+
+    const inventory = await discover({ root, include: ['*.md'] });
+    const evaluation = evaluateInventory(inventory, { rules: (await rules()).rules });
+    const report = buildReport({
+      inventory,
+      evaluation,
+      providerHints: [],
+      tool: { name: 'agentseal', version: '0.0.0-test' },
+      startedAt: new Date('2026-01-15T00:00:00Z'),
+      durationMs: 1,
+      runId: 'run-test',
+    });
+
+    expect(report.inventorySkips).toEqual([
+      { path: 'large.md', reason: 'size' },
+      { path: 'link.md', reason: 'symlink-escape' },
+    ]);
+  });
+
   it('clears the executable bit on a hook script', async () => {
     project = await tempProject();
     const hook = await put(project.root, '.claude/hooks/pre.sh', '#!/bin/sh\necho ok\n');
@@ -218,6 +243,6 @@ describe('scan (static rules over the inventory)', () => {
 
     const inventory = await discover({ root: project.root });
     const script = inventory.artifacts.find((item) => item.path === '.claude/hooks/pre.sh');
-    expect(script?.mode).toBe('100755');
+    expect(script?.mode).toBe(process.platform === 'win32' ? '100644' : '100755');
   });
 });

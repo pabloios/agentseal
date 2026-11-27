@@ -144,7 +144,7 @@ export interface Finding {
 // ───────────────────────────── Reglas ─────────────────────────────
 
 export interface Rule {
-  readonly id: string;                 // ^AS-[A-Z]{2,4}-[0-9]{3}$
+  readonly id: string;                 // ^AS-[A-Z]{2,4}-[0-9]{3}$; no deriva del directorio del pack en v1
   readonly version: 1;
   readonly title: string;
   readonly description?: string;
@@ -164,6 +164,10 @@ export interface Rule {
   readonly since?: string;
   readonly deprecated?: boolean;
 }
+
+En v1, el cargador valida el formato y la unicidad de `id`, pero no exige que
+las reglas de un directorio compartan prefijo. La relación entre prefijo y pack
+se difiere hasta que el formato de packs defina metadatos de namespace.
 
 // ───────────────────────────── Predicados ─────────────────────────────
 
@@ -375,6 +379,9 @@ export interface Report {
   readonly skipped: readonly { readonly ruleId: string;
     readonly reason: 'CONTEXT_UNAVAILABLE' | 'LIMIT_REACHED' | 'NOT_APPLICABLE';
     readonly detail?: string }[];
+  readonly inventorySkips?: readonly { readonly path: string;
+    readonly reason: 'excluded' | 'size' | 'depth' | 'count' | 'unreadable' |
+      'symlink-escape' | 'symlink-inside' }[];
   readonly lockfile?: LockVerifyResult;
   readonly limits: { readonly truncated: boolean; readonly artifactsScanned: number;
     readonly bytesRead: number };
@@ -1008,6 +1015,8 @@ Ambos se derivan de los tipos de §2; los esquemas solo añaden restricciones de
 | Compatibilidad | versión distinta → `verify` sale con `3`, nunca "asume válido" | consumidores externos pueden rechazar |
 
 `report.v1` es el contrato para SARIF, JSON y el comentario de PR. Los tres reporters consumen **el mismo objeto**, no tres modelos paralelos.
+
+`inventorySkips` es un campo aditivo y opcional para mantener compatibilidad con reportes v1 producidos antes de su incorporación. La implementación actual lo emite siempre; cada entrada incluye únicamente ruta relativa y motivo, nunca el destino crudo de un symlink.
 
 ---
 

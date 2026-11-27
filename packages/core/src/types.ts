@@ -459,6 +459,10 @@ export interface Report {
     readonly reason: 'CONTEXT_UNAVAILABLE' | 'LIMIT_REACHED' | 'NOT_APPLICABLE';
     readonly detail?: string;
   }[];
+  readonly inventorySkips?: readonly {
+    readonly path: string;
+    readonly reason: InventorySkip['reason'];
+  }[];
   readonly lockfile?: LockVerifyResult;
   readonly limits: {
     readonly truncated: boolean;

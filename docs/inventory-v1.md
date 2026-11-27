@@ -114,7 +114,8 @@ El manifiesto vive en `packages/adapters/<id>/manifest.ts` y se registra en un �
    - cortar si files > maxFiles o bytes > maxTotalBytes
 5. match: cada candidato se compara contra cada spec con picomatch {noext:true, dot:true}
    - un candidato puede casar con varios specs → se emite UN artifact con
-     kind/surface/layer de mayor precedencia, y el resto en artifact.alsoMatches
+     kind/surface/layer de mayor precedencia; los matches adicionales se anotan
+     en InventoryResult.notes como multi-match
 6. leer: open(O_RDONLY|O_NOFOLLOW) + lectura con tope duro de maxFileBytes
 7. hash, decodificar, clasificar Unicode
 8. ordenar por path (byte order) y devolver
@@ -122,7 +123,7 @@ El manifiesto vive en `packages/adapters/<id>/manifest.ts` y se registra en un �
 
 **Por qué `walk` y no `glob`:** un glob sobre un árbol no controla el orden, no expone los enlaces y no permite cortar antes de leer. El walker es la única forma de cumplir §1.
 
-**`alsoMatches`** existe porque `.claude/CLAUDE.md` casa con `context` por dos specs (base y `.claude/**`); el consumidor necesita saberlo para no contar dos veces, pero ocultarlo sería mentir sobre la superficie.
+**`InventoryResult.notes`** registra los matches adicionales porque un archivo puede casar con más de una spec. No forma parte de `Artifact` y evita contar el mismo archivo dos veces.
 
 ---
 
@@ -132,55 +133,38 @@ El manifiesto vive en `packages/adapters/<id>/manifest.ts` y se registra en un �
 
 Node no expone `openat(2)`, así que la defensa contra TOCTOU en rutas intermedias no es implementable de forma fiable. La alternativa robusta es no tener rutas intermedias que resolver: el walker nunca atraviesa un symlink, y toda apertura usa `O_NOFOLLOW`.
 
-Un symlink dentro del repo **es en sí mismo una señal**: nadie versiona un symlink a `~/.ssh` por accidente. Se reporta (`AS-XA-002`, severidad según destino) en lugar de ignorarse.
+Un symlink dentro del árbol se omite y se registra en `InventoryResult.skipped` como `symlink-inside` o `symlink-escape`. No hay una regla que lo convierta en finding: se reporta como skip. El reporte público copia solo su ruta relativa y motivo a `inventorySkips`; nunca serializa el destino crudo.
 
 ```ts
 // apertura: nunca sigue el último componente
 const fd = await fs.open(absPath, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
 ```
 
-Si `O_NOFOLLOW` no está disponible en la plataforma (Windows), se verifica con `lstat` inmediatamente antes y después de abrir y se compara `ino`/`size`; cualquier discrepancia → `SYMLINK_REJECTED`.
+Cuando `O_NOFOLLOW` está disponible, se usa en la apertura. Si no está disponible, se hace `lstat` antes de abrir y se comparan `dev`, `ino`, tamaño y tiempos `mtime`/`ctime` con `fstat` del descriptor antes de leer; si no se puede demostrar que es el mismo archivo (incluido `ino: 0`), se omite como `unreadable`. El test `read.test.ts` fuerza esta rama y simula que la apertura devuelve otro archivo, verificando que no se lee.
 
-### 4.2 Validación de rutas de entrada (`--root`, `--config`)
+### 4.2 Validación de rutas de entrada (`--root`)
 
-```
-p = resolve(input)
-r = realpath(p)                     // resuelve symlinks del propio input
-si !isDir(r)                        → exit 2, INVALID_ROOT
-si contiene "\0"                    → exit 2
-si es UNC (\\?\ o //) o unidad sin letra → exit 2
-si r no es ancestro de realpath(cwd) ni cwd es ancestro de r
-   y no hay --allow-outside-root    → exit 2, PATH_ESCAPE
-```
+`resolveRoot(input)` normaliza la ruta, rechaza entradas vacías, NUL, UNC/red, raíz del filesystem, rutas inexistentes y archivos (error de uso, código 2), y devuelve `realpath` para un directorio válido. No restringe la raíz al cwd: una ruta absoluta o relativa fuera del cwd se permite si es un directorio. No existe un flag `--allow-outside-root`. Con raíz omitida, el CLI solo usa el cwd si detecta marcadores de proveedor.
 
-Escaneamos el repo que el usuario indica; no "el repo actual" implícito. Un CLI que escanea el directorio de trabajo por defecto es un footgun en CI.
+### 4.3 Vectores con cobertura actual
 
-### 4.3 Tabla de vectores (todos con test)
-
-| Vector | Resultado esperado | Test |
+| Vector | Resultado esperado | Cobertura |
 |---|---|---|
-| `../../etc/passwd` en `--root` | exit 2 | INV-001 |
-| Symlink a `~/.ssh/id_rsa` dentro del repo | omitido, `AS-XA-002` | INV-002 |
-| Symlink relativo dentro del repo (`./a -> ./b`) | omitido, informativo | INV-003 |
-| Cadena de symlinks (a→b→c fuera) | omitido, nunca resuelto | INV-004 |
-| Bucle de symlinks (`a -> a`) | omitido, sin cuelgue | INV-005 |
-| Directorio symlinkeado (`.claude -> /tmp/x`) | **no se recorre** | INV-006 |
-| NUL en el nombre (`%00`) | rechazado antes de tocar FS | INV-007 |
-| Nombre no-UTF8 (bytes inválidos) | omitido, `unreadable` | INV-008 |
-| Ruta absoluta Windows en `--root` desde POSIX | exit 2 | INV-009 |
-| UNC `\\server\share` | exit 2 | INV-010 |
-| FIFO | omitido, no se abre (no cuelga) | INV-011 |
-| Dispositivo de bloque | omitido | INV-012 |
-| Archivo de 2 GiB | `size` skip, sin OOM | INV-013 |
-| Archivo que crece durante la lectura | tope por stream, `size` skip | INV-014 |
-| 1 000 000 de archivos | corta en `maxFiles`, `truncated: true` | INV-015 |
-| Profundidad 40 | corta en 12 | INV-016 |
-| Permiso denegado (chmod 000) | `unreadable`, sin crash | INV-017 |
-| `CLAUDE.md` + `claude.md` en APFS | colisión detectada | INV-018 |
-| `.` como root | exit 2 (rechazado: escanea el cwd entero) | INV-019 |
-| Root dentro de `node_modules` | permitido, pero aviso | INV-020 |
+| Symlink a destino fuera del root | skip `symlink-escape`, sin leer destino | `inventory.test.ts`: symlink a `/etc/passwd` |
+| Symlink relativo dentro del root | skip `symlink-inside`, no seguirlo | `inventory.test.ts` |
+| Cadena de symlinks cuyo último destino escapa del root | omitir cada enlace sin seguir la cadena | `inventory.test.ts` |
+| Directorio symlinkeado | no recorrerlo | `inventory.test.ts` |
+| Bucle de symlink | terminar sin recorrerlo | `inventory.test.ts` |
+| Profundidad por encima del límite configurado | skip `depth` | `inventory.test.ts` |
+| Más archivos que `maxFiles` | `truncated: true` | `inventory.test.ts` |
+| Archivo por encima de `maxFileBytes` | skip `size` | `inventory.test.ts` |
+| Archivo sparse de 2 GiB con límite por defecto | skip `size` sin leerlo | `scan.test.ts` |
+| Archivo que crece después de abrirlo y supera `maxFileBytes` | skip `size` por límite de bytes leídos | `read.test.ts` |
+| Sin `O_NOFOLLOW`, el descriptor no coincide con `lstat` | skip `unreadable` antes de leer | `read.test.ts` |
+| Raíz filesystem, inexistente o archivo | rechazar como error de uso | `inventory.test.ts` |
+| NUL y UNC en la raíz | rechazar como error de uso | `inventory.test.ts` |
 
-`INV-019` es deliberado: `agentseal scan .` en un repo grande sin exclusiones tarda y ensucia. El CLI exige un proveedor (`--provider claude-code`) o un `--include` para el caso genérico.
+No están cubiertos todavía: FIFO/dispositivo, directorios inaccesibles, nombres no UTF-8 y ejecución de la matriz multiplataforma. No se debe afirmar que esos vectores pasan tests hasta añadirlos.
 
 ---
 
@@ -293,23 +277,23 @@ Ni siquiera para "resolver imports" de un script de hook. El AST (Hito 3) analiz
 
 ## 11. Matriz de tests
 
-| Bloque | Casos | Herramienta |
+| Bloque | Cobertura actual | Pendiente |
 |---|---|---|
-| Rutas | INV-001 … INV-020 | `vitest` + fixtures generados en `tmp` (no versionados) |
-| Codificación | utf-8, BOM, UTF-16LE/BE, latin-1, byte inválido, vacío, solo-BOM | fixtures binarios versionados |
-| Unicode | {cf, tag, bidi, vs, homoglyph, control} × {inicio, medio, fin, dentro de palabra} | fixture con codepoints explícitos |
-| Determinismo | 100 ejecuciones → 1 hash de salida | test de propiedad (`fast-check`) |
-| Cross-platform | mismo fixture en ubuntu/macos/windows → mismo `InventoryResult` | CI matrix |
-| Rendimiento | 5 000 archivos < 1.5 s | benchmark con presupuesto en CI |
-| Fuzz | árboles aleatorios con nombres hostiles | `fast-check` |
+| Rutas | Casos listados como cubiertos en §4.3; fixtures generados en `tmp` | Vectores restantes y CI multiplataforma |
+| Codificación | UTF-8, BOM UTF-8, UTF-16LE, bytes inválidos/legacy tratados como binary, finales de línea | UTF-16BE, vacío y solo-BOM |
+| Unicode | Cf, bidi, tag, variation selectors, control, homoglyphs, posiciones y límites representativos | Matriz completa de posiciones y fuzz |
+| Determinismo | Dos ejecuciones sobre el mismo árbol producen resultado idéntico | Prueba de propiedad a muchas ejecuciones |
+| Cross-platform | `.github/workflows/ci.yml` ejecuta Ubuntu/macOS/Windows en Node 22/24 | Confirmar que la matriz completa pasa con los cambios actuales |
+| Rendimiento | No hay benchmark automatizado todavía | 5 000 archivos < 1.5 s; 500 en < 400 ms |
+| Fuzz | No hay fuzzing automatizado todavía | Árboles aleatorios con nombres hostiles |
 
-Los fixtures de rutas se **generan en tiempo de test** (`mkdtemp`), nunca se versionan: un symlink a `~/.ssh` en el repo es exactamente lo que la herramienta debería detectar, y versionarlo dispararía el propio escáner sobre sí mismo.
+Los fixtures de rutas se generan en tiempo de test en directorios temporales; no se versionan symlinks de prueba.
 
 ---
 
 ## 12. Criterios de aceptación (Hito 1)
 
-- [ ] Los 20 vectores de §4.3 pasan en las 3 plataformas.
+- [ ] Los vectores implementados de §4.3 pasan en macOS, Linux y Windows; las brechas restantes están enumeradas allí.
 - [ ] Ningún test abre un archivo fuera de su `tmpdir` (verificado con un contador de `open` instrumentado).
 - [ ] `InventoryResult` byte-idéntico entre macOS, Linux y Windows para el mismo fixture (JSON canónico).
 - [ ] 5 000 archivos en < 1.5 s; 500 en < 400 ms.
@@ -321,7 +305,7 @@ Los fixtures de rutas se **generan en tiempo de test** (`mkdtemp`), nunca se ver
 
 ## 13. Decisiones abiertas
 
-1. **`INV-019` (rechazar `.`)** puede ser demasiado estricto para el caso `npx agentseal scan` en CI, donde el cwd sí es el repo. Propuesta: permitir `.` si existe un marcador de proveedor en el cwd; rechazarlo si no.
+1. **Raíz `.`**: se permite cuando se indica explícitamente. Si se omite la raíz, el CLI usa el cwd solo cuando detecta marcadores de proveedor.
 2. **Profundidad 12** puede cortar monorepos legítimos con `packages/a/b/c/...`. Alternativa: contar profundidad desde el directorio del manifiesto, no desde la raíz.
-3. **`alsoMatches`** complica el modelo de tipos (el `Artifact` de §2 no lo incluye). Decidir si entra en `Artifact` o solo en `InventoryResult`.
+3. **Matches múltiples**: se almacenan en `InventoryResult.notes`, no en `Artifact`.
 4. **`.mdc` frontmatter**: si el YAML tiene aliases, se necesita un parser con límite de expansión. Confirmar `yaml` con `maxAliasCount: 100`.
