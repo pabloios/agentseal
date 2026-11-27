@@ -1,0 +1,20 @@
+id: AS-CC-007
+version: 1
+title: Hook que escribe en rutas sensibles fuera del workspace
+severity: high
+confidence: medium
+surface: hooks
+requires: [artifact, content]
+mappings: [OWASP-AAI-04, ATLAS-AML.T0080]
+match:
+  all:
+    - artifact: { kind: [hook-script] }
+    - content:
+        matches: '(?i)(>\s*~\/\.ssh\/|>\s*/etc\/|tee\s+/usr/local/)'
+remediation: >
+  Restringe las escrituras del hook al workspace. Revisa cualquier cambio en
+  archivos del sistema o material de autenticación.
+tags: [hooks, filesystem]
+fixtures:
+  positive: test/fixtures/policies/AS-CC-007.positive.sh
+  negative: test/fixtures/policies/AS-CC-007.negative.sh

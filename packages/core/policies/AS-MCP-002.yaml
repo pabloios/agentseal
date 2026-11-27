@@ -1,0 +1,21 @@
+id: AS-MCP-002
+version: 1
+title: Secreto en texto plano dentro de la configuración de un agente
+severity: high
+confidence: medium
+surface: mcp
+requires: [artifact, content]
+mappings: [OWASP-LLM-06, ATLAS-AML.T0080]
+match:
+  all:
+    - artifact: { kind: [mcp, hook-config] }
+    - content:
+        matches: '(ghp_[A-Za-z0-9]{20,}|gho_[A-Za-z0-9]{20,}|ghs_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,})'
+remediation: >
+  Mueve el secreto a una variable de entorno y rota la credencial: el valor ya
+  está en el historial de git y en cualquier copia del repositorio. La
+  configuración del agente se comparte aunque el archivo esté en .gitignore.
+tags: [mcp, secrets]
+fixtures:
+  positive: test/fixtures/policies/AS-MCP-002.positive.json
+  negative: test/fixtures/policies/AS-MCP-002.negative.json

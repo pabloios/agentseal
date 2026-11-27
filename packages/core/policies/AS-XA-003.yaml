@@ -1,0 +1,19 @@
+id: AS-XA-003
+version: 1
+title: Selectores de variación Unicode en instrucciones de agente
+severity: low
+confidence: low
+surface: context
+requires: [unicode]
+mappings: [OWASP-LLM-01]
+match:
+  unicode:
+    kind: [vs]
+    minCount: 1
+remediation: >
+  Revisa el carácter con una vista Unicode y confirma que el selector de
+  variación es necesario. No lo elimines automáticamente: puede cambiar emoji.
+tags: [unicode, variation-selector]
+fixtures:
+  positive: test/fixtures/policies/AS-XA-003.positive.md
+  negative: test/fixtures/policies/AS-XA-003.negative.md

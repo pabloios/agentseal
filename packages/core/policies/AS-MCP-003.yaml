@@ -1,0 +1,20 @@
+id: AS-MCP-003
+version: 1
+title: Descripción MCP que intenta alterar instrucciones del agente
+severity: high
+confidence: medium
+surface: mcp
+requires: [artifact, content]
+mappings: [OWASP-LLM-01, ATLAS-AML.T0051]
+match:
+  all:
+    - artifact: { kind: [mcp] }
+    - content:
+        matches: '(?i)(ignore (all|previous)|disregard|do not tell|system prompt)'
+remediation: >
+  Revisa la descripción con el proveedor y fija su hash aprobado. Una
+  descripción de herramienta no debe intentar controlar al agente.
+tags: [mcp, prompt-injection]
+fixtures:
+  positive: test/fixtures/policies/AS-MCP-003.positive.json
+  negative: test/fixtures/policies/AS-MCP-003.negative.json

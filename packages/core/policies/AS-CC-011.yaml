@@ -1,0 +1,20 @@
+id: AS-CC-011
+version: 1
+title: Hook que invoca comandos con privilegios elevados
+severity: high
+confidence: medium
+surface: hooks
+requires: [artifact, content]
+mappings: [OWASP-AAI-04, ATLAS-AML.T0080]
+match:
+  all:
+    - artifact: { kind: [hook-script] }
+    - content:
+        matches: '(?i)\b(sudo|doas)\s+'
+remediation: >
+  Evita elevar privilegios desde hooks automáticos. Si es imprescindible,
+  limita la operación y requiere aprobación explícita.
+tags: [hooks, privilege]
+fixtures:
+  positive: test/fixtures/policies/AS-CC-011.positive.sh
+  negative: test/fixtures/policies/AS-CC-011.negative.sh

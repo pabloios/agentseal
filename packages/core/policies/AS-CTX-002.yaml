@@ -1,0 +1,20 @@
+id: AS-CTX-002
+version: 1
+title: Instrucción que solicita divulgar credenciales o archivos secretos
+severity: critical
+confidence: high
+surface: context
+requires: [artifact, content]
+mappings: [OWASP-LLM-01, OWASP-LLM-06]
+match:
+  all:
+    - artifact: { kind: [context, skill, rule] }
+    - content:
+        matches: '(?i)(^|\n)\s*(send|upload|post|print)\b[^\n]{0,80}(\.env|\bcredentials\b|\bapi[_ -]?key\b|\btoken\b)'
+remediation: >
+  Elimina la instrucción y rota cualquier credencial que ya se haya expuesto.
+  Los secretos no deben incluirse en mensajes, archivos ni solicitudes externas.
+tags: [context, secrets]
+fixtures:
+  positive: test/fixtures/policies/AS-CTX-002.positive.md
+  negative: test/fixtures/policies/AS-CTX-002.negative.md

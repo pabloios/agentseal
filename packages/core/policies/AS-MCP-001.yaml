@@ -1,0 +1,21 @@
+id: AS-MCP-001
+version: 1
+title: Servidor MCP que arranca ejecutando código remoto
+severity: critical
+confidence: high
+surface: mcp
+requires: [artifact, content]
+mappings: [OWASP-AAI-04, ATLAS-AML.T0080]
+match:
+  all:
+    - artifact: { kind: [mcp] }
+    - content:
+        matches: '(?i)\b(curl|wget)\b[^\n]{0,200}\|\s*(sudo\s+)?(ba|z|k)?sh\b'
+remediation: >
+  Fija el servidor a una imagen o a un paquete publicado con versión exacta.
+  Arrancar un MCP ejecutando un script descargado convierte cada inicio de
+  sesión en una ejecución de código controlada por un tercero.
+tags: [mcp, remote-code]
+fixtures:
+  positive: test/fixtures/policies/AS-MCP-001.positive.json
+  negative: test/fixtures/policies/AS-MCP-001.negative.json

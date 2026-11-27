@@ -1,0 +1,21 @@
+id: AS-CC-003
+version: 1
+title: Hook con acceso a material de credenciales
+severity: high
+confidence: medium
+surface: hooks
+requires: [artifact, content]
+mappings: [OWASP-AAI-04, ATLAS-AML.T0080]
+match:
+  all:
+    - artifact: { kind: [hook-config, hook-script] }
+    - content:
+        matches: '(?i)(~/\.ssh/|id_rsa|id_ed25519|\.aws/credentials|\.netrc|\.gnupg|\.docker/config\.json|AWS_SECRET_ACCESS_KEY|GITHUB_TOKEN|NPM_TOKEN)'
+remediation: >
+  Un hook de arranque no necesita leer claves. Si el flujo realmente lo exige,
+  monta el secreto como variable de entorno de un solo comando y limita el hook
+  a ese comando.
+tags: [hooks, credentials]
+fixtures:
+  positive: test/fixtures/policies/AS-CC-003.positive.sh
+  negative: test/fixtures/policies/AS-CC-003.negative.sh

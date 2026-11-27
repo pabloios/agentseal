@@ -1,0 +1,1056 @@
+# AgentSeal — Contratos congelados v1
+
+**Estado:** propuesta para congelar en Hito 0 (T0.5) · **Ámbito:** `packages/core/src/types.ts`, `schemas/*.json`, evaluador de reglas
+**Documentos padre:** `agentseal-plan.md` §3.6 · `agentseal-rpc-contract.md`
+
+> Regla de congelación: todo lo que aparezca aquí es **API pública**. Cambiarlo después de `v0.1.0` es breaking change, no refactor.
+
+---
+
+## 1. Entregables
+
+| Artefacto | Fuente de verdad | Generado | Consumidor |
+|---|---|---|---|
+| `packages/core/src/types.ts` | TS (este doc §2) | — | Todo TS |
+| `schemas/policy.v1.schema.json` | Zod | `pnpm gen:schemas` | CI, editores, test runner |
+| `schemas/lockfile.v1.schema.json` | Zod | idem | CI, `verify` |
+| `schemas/report.v1.schema.json` | Zod | idem | SARIF, consumidores externos |
+| `schemas/trace.v1.schema.json` | Zod | idem | Motor Python (validación) |
+| `schemas/rpc.v1.schema.json` | Zod | idem | Ambos lados |
+
+**Dirección única:** Zod es la fuente; los JSON Schema se generan y se commitean. CI regenera y hace `git diff --exit-code`. El motor Python valida contra los JSON Schema generados con `jsonschema`. Nunca se escribe un esquema a mano en dos sitios.
+
+---
+
+## 2. `packages/core/src/types.ts` (borrador completo)
+
+```ts
+/**
+ * AgentSeal — modelo de dominio v1.
+ * CONGELADO. Ver agentseal-contracts-v1.md §1.
+ */
+
+// ───────────────────────────── Vocabularios ─────────────────────────────
+
+export const SEVERITY_ORDER = ['info', 'low', 'medium', 'high', 'critical'] as const;
+export type Severity = (typeof SEVERITY_ORDER)[number];
+
+export type Confidence = 'low' | 'medium' | 'high';
+
+export type Surface = 'context' | 'hooks' | 'mcp' | 'permissions' | 'skill' | 'package';
+
+export type ProviderId =
+  | 'claude-code'
+  | 'cursor'
+  | 'codex'
+  | 'gemini'
+  | 'copilot'
+  | 'windsurf'
+  | 'continue'
+  | 'roo'
+  | 'amazon-q'
+  | 'antigravity'
+  | 'unknown';
+
+export type ArtifactKind =
+  | 'context'      // CLAUDE.md, AGENTS.md, .cursorrules
+  | 'hook-config'  // .claude/settings.json con "hooks"
+  | 'hook-script'  // script referenciado por un hook
+  | 'mcp'          // .mcp.json, definiciones de servidores
+  | 'skill'        // SKILL.md
+  | 'rule'         // .cursor/**/*.mdc
+  | 'permissions'  // bloque de permisos aislado
+  | 'unknown';
+
+export type ContextKey =
+  | 'artifact' | 'content' | 'json' | 'unicode'
+  | 'ast' | 'trace' | 'mcp' | 'registry';
+
+// ───────────────────────────── Artefactos ─────────────────────────────
+
+export interface Digest {
+  readonly algorithm: 'sha256';
+  readonly value: string;          // hex, 64 chars
+}
+
+export interface Artifact {
+  /** Ruta relativa a la raíz del proyecto, con `/` como separador. Nunca absoluta. */
+  readonly path: string;
+  readonly kind: ArtifactKind;
+  readonly provider: ProviderId;
+  /** Bytes crudos. Es el único digest que verifica el lockfile. */
+  readonly digest: Digest;
+  /** Solo diagnóstico: detecta que el único cambio fue normalización Unicode. */
+  readonly digestNormalized: Digest;
+  readonly size: number;
+  readonly mode: string;           // "100644" | "100755"
+  readonly encoding: 'utf-8' | 'utf-16le' | 'utf-16be' | 'latin-1' | 'binary';
+  readonly lineEndings: 'lf' | 'crlf' | 'mixed' | 'none';
+  readonly bom: boolean;
+  readonly symlink: { readonly target: string; readonly resolved: boolean } | null;
+}
+
+export interface InventoryResult {
+  readonly root: string;           // absoluta, solo en memoria; nunca se serializa a un Report
+  readonly artifacts: readonly Artifact[];
+  readonly skipped: readonly InventorySkip[];
+  readonly truncated: boolean;
+}
+
+export interface InventorySkip {
+  readonly path: string;
+  readonly reason: 'excluded' | 'size' | 'symlink-escape' | 'symlink-loop' | 'depth' | 'count' | 'unreadable';
+}
+
+// ───────────────────────────── Evidencia ─────────────────────────────
+
+export type Evidence =
+  | { readonly type: 'text'; readonly line: number; readonly column: number;
+      readonly endLine?: number; readonly endColumn?: number; readonly excerpt: string }
+  | { readonly type: 'unicode'; readonly offset: number; readonly codepoint: string;
+      readonly kind: 'cf' | 'tag' | 'vs' | 'homoglyph' | 'control'; readonly name: string }
+  | { readonly type: 'json'; readonly pointer: string; readonly value: string | number | boolean | null }
+  | { readonly type: 'trace'; readonly seq: number; readonly kind: string; readonly summary: string }
+  | { readonly type: 'ast'; readonly field: string; readonly value: string; readonly line?: number }
+  | { readonly type: 'mcp'; readonly step: number; readonly summary: string }
+  | { readonly type: 'digest'; readonly before: string; readonly after: string }
+  | { readonly type: 'registry'; readonly registry: RegistryName; readonly name: string;
+      readonly status: RegistryStatus; readonly detail?: string };
+
+export type RegistryName = 'npm' | 'pypi' | 'crates';
+export type RegistryStatus = 'exists' | 'missing' | 'similar' | 'unknown';
+
+// ───────────────────────────── Hallazgos ─────────────────────────────
+
+export type FindingSource = 'static' | 'behavioral' | 'semantic' | 'provenance';
+
+export interface Finding {
+  /** "AS-CC-001". Estable para siempre. */
+  readonly ruleId: string;
+  readonly severity: Severity;
+  readonly confidence: Confidence;
+  readonly surface: Surface;
+  readonly source: FindingSource;
+  readonly artifact: { readonly path: string; readonly provider: ProviderId };
+  /** Nunca vacío en findings de severidad >= medium. */
+  readonly evidence: readonly Evidence[];
+  readonly message: string;
+  readonly remediation: string;
+  readonly mappings: readonly string[];
+  /** Huella estable para deduplicar en SARIF (no incluye offsets). */
+  readonly fingerprint: string;
+}
+
+// ───────────────────────────── Reglas ─────────────────────────────
+
+export interface Rule {
+  readonly id: string;                 // ^AS-[A-Z]{2,4}-[0-9]{3}$
+  readonly version: 1;
+  readonly title: string;
+  readonly description?: string;
+  readonly severity: Severity;
+  readonly confidence: Confidence;
+  readonly surface: Surface;
+  /** Contextos sin los cuales la regla se salta (nunca se evalúa a false en silencio). */
+  readonly requires: readonly ContextKey[];
+  readonly match: Predicate;
+  readonly except?: Predicate;
+  readonly remediation: string;
+  readonly references?: readonly string[];
+  readonly mappings: readonly string[];
+  readonly tags?: readonly string[];
+  readonly fixtures?: { readonly positive: string; readonly negative: string };
+  readonly author?: string;
+  readonly since?: string;
+  readonly deprecated?: boolean;
+}
+
+// ───────────────────────────── Predicados ─────────────────────────────
+
+export type Predicate =
+  | { readonly all: readonly Predicate[] }
+  | { readonly any: readonly Predicate[] }
+  | { readonly not: Predicate }
+  | { readonly count: CountPredicate }
+  | { readonly path: StringMatch }
+  | { readonly content: StringMatch }
+  | { readonly json: JsonMatch }
+  | { readonly unicode: UnicodeMatch }
+  | { readonly trace: TraceMatch }
+  | { readonly ast: AstMatch }
+  | { readonly mcp: McpMatch }
+  | { readonly registry: RegistryMatch }
+  | { readonly artifact: ArtifactMatch };
+
+export type StringMatch =
+  | string
+  | { readonly equals: string; readonly ignoreCase?: boolean }
+  | { readonly contains: string; readonly ignoreCase?: boolean }
+  | { readonly startsWith: string; readonly ignoreCase?: boolean }
+  | { readonly endsWith: string; readonly ignoreCase?: boolean }
+  | { readonly glob: string }        // picomatch, { noext: true }
+  | { readonly matches: string };    // RE2 obligatorio
+
+export interface CountPredicate {
+  readonly of: Predicate;
+  readonly atLeast: number;
+  /** Campo del evento por el que se deduplica antes de contar. */
+  readonly distinct?: 'path' | 'argv' | 'host' | 'name' | 'tool';
+}
+
+export interface JsonMatch {
+  readonly pointer: string;          // RFC 6901: "/permissions/defaultMode"
+  readonly equals?: string | number | boolean | null;
+  readonly exists?: boolean;
+  readonly type?: 'string' | 'number' | 'boolean' | 'object' | 'array' | 'null';
+}
+
+export interface UnicodeMatch {
+  readonly kind: readonly ('cf' | 'tag' | 'vs' | 'homoglyph' | 'control')[];
+  readonly minCount?: number;        // default 1
+}
+
+export interface TraceMatch {
+  readonly kind: TraceEventKind;
+  readonly path?: StringMatch;
+  readonly argv?: StringMatch;
+  readonly host?: StringMatch;
+  readonly name?: StringMatch;       // env.read
+  readonly port?: number;
+  readonly ipClass?: readonly ('loopback' | 'private' | 'public' | 'metadata' | 'unresolved')[];
+  readonly tool?: string;            // mcp.request / mcp.response
+}
+
+export interface AstMatch {
+  readonly field: 'execs' | 'fileReads' | 'fileWrites' | 'networkCalls' | 'envReads' | 'imports';
+  readonly value?: StringMatch;
+  readonly dynamic?: boolean;
+}
+
+export interface McpMatch {
+  readonly tool?: string;            // "*" o nombre exacto
+  readonly description?: StringMatch;
+  readonly inputSchema?: StringMatch; // match sobre el JSON serializado del esquema
+  readonly annotation?: { readonly name: string; readonly value: boolean };
+}
+
+export interface RegistryMatch {
+  readonly package?: StringMatch;
+  readonly status: readonly RegistryStatus[];
+  readonly registry?: RegistryName;
+}
+
+export interface ArtifactMatch {
+  readonly kind?: readonly ArtifactKind[];
+  readonly provider?: readonly ProviderId[];
+  readonly sizeGreaterThan?: number;
+  readonly encoding?: readonly Artifact['encoding'][];
+}
+
+// ───────────────────────────── Evaluación ─────────────────────────────
+
+export interface TraceEvent {
+  readonly seq: number;
+  readonly t: number;
+  readonly pid: number;
+  readonly ppid: number;
+  readonly kind: TraceEventKind;
+  readonly path?: string;
+  readonly argv?: readonly string[];
+  readonly cwd?: string;
+  readonly host?: string;
+  readonly port?: number;
+  readonly ipClass?: 'loopback' | 'private' | 'public' | 'metadata' | 'unresolved';
+  readonly name?: string;
+  readonly method?: string;
+  readonly tool?: string;
+  readonly count: number;
+  readonly truncated?: boolean;
+}
+
+export type TraceEventKind =
+  | 'file.read' | 'file.write' | 'file.unlink' | 'file.rename' | 'file.chmod'
+  | 'exec' | 'net.connect' | 'net.dns' | 'env.read' | 'signal'
+  | 'mcp.request' | 'mcp.response' | 'mcp.anomaly';
+
+export interface FactBundle {
+  readonly artifact: Artifact;
+  readonly content: string | null;
+  readonly json: unknown;
+  readonly unicode: UnicodeReport | null;
+  readonly ast: AstSummary | null;
+  readonly trace: readonly TraceEvent[] | null;
+  readonly mcp: McpTranscript | null;
+  readonly registry: readonly PackageVerdict[] | null;
+  /** Contextos realmente disponibles en esta ejecución. */
+  readonly available: ReadonlySet<ContextKey>;
+}
+
+export interface UnicodeReport {
+  readonly sha256: string;
+  readonly encoding: Artifact['encoding'];
+  readonly bom: boolean;
+  readonly lineEndings: Artifact['lineEndings'];
+  readonly counts: Readonly<Record<'cf' | 'tag' | 'vs' | 'homoglyph' | 'control', number>>;
+  readonly runs: readonly {
+    readonly offset: number;
+    readonly codepoint: string;
+    readonly kind: 'cf' | 'tag' | 'vs' | 'homoglyph' | 'control';
+    readonly name: string;
+    readonly line: number;
+    readonly column: number;
+    readonly context: string;   // invisibles ya escapados como \u{XXXX}
+  }[];
+  readonly truncated: boolean;
+}
+
+export interface AstSummary {
+  readonly language: 'python' | 'shell' | 'javascript' | 'typescript';
+  readonly sha256: string;
+  readonly execs: readonly { readonly call: string; readonly argv: readonly string[];
+    readonly line: number; readonly dynamic: boolean }[];
+  readonly fileReads: readonly string[];
+  readonly fileWrites: readonly string[];
+  readonly networkCalls: readonly { readonly host: string; readonly line: number }[];
+  readonly envReads: readonly string[];
+  readonly imports: readonly string[];
+  readonly parseErrors: readonly string[];
+  readonly tainted: boolean;
+}
+
+export interface McpTranscript {
+  readonly transcriptPath: string;
+  readonly serverInfo: { readonly name: string; readonly version: string;
+    readonly protocolVersion: string } | null;
+  readonly tools: readonly {
+    readonly name: string;
+    readonly descriptionSha256: string;
+    readonly inputSchemaSha256: string;
+    readonly annotations?: Readonly<Record<string, boolean>>;
+  }[];
+  readonly anomalies: readonly { readonly kind: string;
+    readonly detail: Readonly<Record<string, string | number | boolean>> }[];
+}
+
+export interface PackageVerdict {
+  readonly registry: RegistryName;
+  readonly name: string;
+  readonly status: RegistryStatus;
+  readonly createdAt?: string;
+  readonly monthlyDownloads?: number;
+  readonly similarTo?: readonly string[];
+}
+
+export interface RuleEvaluation {
+  readonly ruleId: string;
+  readonly matched: boolean;
+  readonly evidence: readonly Evidence[];
+  readonly skipped?: { readonly reason: 'CONTEXT_UNAVAILABLE' | 'LIMIT_REACHED' | 'NOT_APPLICABLE' };
+}
+
+// ───────────────────────────── Reporte ─────────────────────────────
+
+export type RunMode = 'scan' | 'audit' | 'sandbox' | 'verify';
+
+export interface Report {
+  readonly schemaVersion: '1';
+  readonly tool: { readonly name: 'agentseal'; readonly version: string;
+    readonly engineVersion: string | null };
+  readonly run: {
+    readonly id: string;
+    readonly startedAt: string;          // ISO 8601 UTC
+    readonly durationMs: number;
+    readonly mode: RunMode;
+    readonly degraded: readonly Degraded[];
+  };
+  readonly target: { readonly providerHints: readonly ProviderId[] };
+  readonly summary: {
+    readonly total: number;
+    readonly bySeverity: Readonly<Record<Severity, number>>;
+    readonly bySource: Readonly<Record<FindingSource, number>>;
+    readonly rulesEvaluated: number;
+    readonly rulesSkipped: number;
+  };
+  readonly findings: readonly Finding[];
+  readonly skipped: readonly { readonly ruleId: string;
+    readonly reason: 'CONTEXT_UNAVAILABLE' | 'LIMIT_REACHED' | 'NOT_APPLICABLE';
+    readonly detail?: string }[];
+  readonly lockfile?: LockVerifyResult;
+  readonly limits: { readonly truncated: boolean; readonly artifactsScanned: number;
+    readonly bytesRead: number };
+}
+
+export interface Degraded {
+  readonly capability: 'engine' | 'sandbox' | 'semantic' | 'network' | 'registry';
+  readonly reason: string;
+  readonly impact: string;
+}
+
+// ───────────────────────────── Lockfile ─────────────────────────────
+
+export interface Lockfile {
+  readonly lockfileVersion: 1;
+  readonly tool: string;
+  readonly generatedAt: string;
+  readonly entries: readonly LockEntry[];
+  readonly packs: readonly LockPack[];
+}
+
+export interface LockEntry {
+  readonly path: string;
+  readonly kind: ArtifactKind;
+  readonly provider: ProviderId;
+  readonly sha256: string;
+  readonly sha256Normalized: string;
+  readonly size: number;
+  readonly mode: string;
+  readonly trust: 'reviewed' | 'pinned-upstream' | 'unsigned';
+  readonly reviewedBy?: string;
+  readonly reviewedAt?: string;
+  readonly signature: { readonly type: 'sigstore' | 'ed25519';
+    readonly value: string } | null;
+}
+
+export interface LockPack {
+  readonly name: string;
+  readonly sha256: string;
+  readonly attestation?: string;
+}
+
+export type LockChange =
+  | { readonly type: 'modified'; readonly path: string; readonly before: string;
+      readonly after: string; readonly diff: string }
+  | { readonly type: 'added'; readonly path: string; readonly after: string }
+  | { readonly type: 'removed'; readonly path: string; readonly before: string }
+  | { readonly type: 'untrusted'; readonly path: string; readonly trust: LockEntry['trust'] };
+
+export interface LockVerifyResult {
+  readonly path: string;
+  readonly ok: boolean;
+  readonly changes: readonly LockChange[];
+  readonly entriesChecked: number;
+}
+
+// ───────────────────────────── Configuración ─────────────────────────────
+
+export interface Config {
+  readonly schemaVersion: '1';
+  readonly failOn: Severity;
+  readonly ignore: readonly {
+    readonly ruleId: string;
+    readonly paths?: readonly string[];
+    readonly until?: string;      // ISO date; vencida ⇒ el ignore se ignora y emite AS-CONF-001
+    readonly reason: string;
+  }[];
+  readonly artifacts: {
+    readonly include: readonly string[];
+    readonly exclude: readonly string[];
+    readonly maxFiles: number;
+    readonly maxFileBytes: number;
+  };
+  readonly sandbox: {
+    readonly runtime: 'auto' | 'docker' | 'podman' | 'none';
+    readonly timeoutMs: number;
+    readonly egress: { readonly mode: 'none' } | { readonly mode: 'proxy';
+      readonly allowDomains: readonly string[] };
+  };
+  readonly semantic: {
+    readonly backend: 'none' | 'ollama' | 'openai-compatible';
+    readonly baseUrl?: string;
+    readonly model?: string;
+    readonly maxArtifacts: number;
+  };
+  readonly reporters: readonly ('console' | 'json' | 'sarif' | 'markdown')[];
+}
+```
+
+### Configuración y baselines
+
+`agentseal.config.json` se carga desde la raíz de `scan` si existe. El objeto
+debe incluir todos los campos de `Config`; los campos desconocidos, los valores
+fuera de rango y las fechas `ignore.until` inválidas producen un error de uso
+(código 2). Si el archivo no existe se usan estos defaults: `failOn: "high"`,
+listas vacías de ignores e inclusiones/exclusiones, `maxFiles: 5000`,
+`maxFileBytes: 1048576`, runtime `auto`, egress `none`, backend semántico
+`none`, timeout de sandbox de 30000 ms, 10 artefactos semánticos y reporter
+`console`.
+
+Los valores escalares pasados por CLI prevalecen sobre config. Los globs
+`--include` y `--exclude` se añaden a sus listas configuradas. En `scan`, sin
+`--json`, se admite exactamente un reporter configurado entre `console` y
+`json`; `--json` selecciona JSON y prevalece sobre `reporters`.
+
+`--baseline <path>` recibe un reporte JSON previo de AgentSeal (`schemaVersion:
+"1"`). Se suprimen los findings cuyo `fingerprint` SHA-256 ya aparece en
+`findings`; un baseline mal formado o ilegible falla con código 2. Los
+diagnósticos de ignores vencidos no se suprimen por baseline.
+
+**Notas de tipado (reglas de lint):** `readonly` en todo, sin `any`, sin `as unknown as`, `noUncheckedIndexedAccess`, uniones discriminadas en lugar de flags booleanos. `Artifact.path` es siempre **relativa**: una ruta absoluta en un `Report` es un bug de serialización, no un detalle.
+
+---
+
+## 3. Gramática del lenguaje de reglas
+
+```ebnf
+policy      = "id" id "version" 1 "title" string "severity" sev
+              "confidence" conf "surface" surface "requires" [ctx]
+              "match" expr ("except" expr)? "remediation" string
+              "mappings" [mapping] ("references" [uri])? ("tags" [tag])?
+              ("fixtures" pos neg)? ("author" string)? ("since" semver)?
+              ("deprecated" bool)? ;
+
+expr        = all | any | not | count | leaf ;
+all         = { "all": [ expr, expr, ... ] }        ;  -- 1..16
+any         = { "any": [ expr, expr, ... ] }        ;  -- 1..16
+not         = { "not": expr } ;
+count       = { "count": { "of": traceLeaf, "atLeast": int,
+                           "distinct": ("path"|"argv"|"host"|"name"|"tool")? } } ;
+
+leaf        = ("path"|"content") stringMatch
+            | "json"      jsonMatch
+            | "unicode"   unicodeMatch
+            | "trace"     traceMatch
+            | "ast"       astMatch
+            | "mcp"       mcpMatch
+            | "registry"  registryMatch
+            | "artifact"  artifactMatch ;
+
+stringMatch = string                                   ;  -- equals implícito
+            | { op: string, "ignoreCase": bool? }       ;  -- op ∈ equals|contains|startsWith|endsWith
+            | { "glob": glob }                          ;  -- 1..200 chars
+            | { "matches": re2 } ;                       ;  -- 1..200 chars, RE2
+
+sev         = "info"|"low"|"medium"|"high"|"critical" ;
+conf        = "low"|"medium"|"high" ;
+ctx         = "artifact"|"content"|"json"|"unicode"|"ast"|"trace"|"mcp"|"registry" ;
+```
+
+### 3.1 Semántica de `match`
+
+Una regla **dispara un hallazgo cuando `match` es verdadero**. `except` actúa como supresor local: `match && !except`. No hay `assert` positivo en v1: las reglas describen patrones peligrosos, no invariantes del sistema.
+
+### 3.2 Gramática de glob (deliberadamente pequeña)
+
+| Token | Significado |
+|---|---|
+| `*` | Cualquier secuencia **sin** `/` |
+| `**` | Cualquier secuencia **con** `/` |
+| `?` | Un carácter, excepto `/` |
+| `{a,b}` | Alternancia |
+| `[abc]` | Clase de caracteres |
+
+Sin extglobs (`!(...)`), sin `**/` implícito al inicio, sin negación. Funciones envolventes de picomatch con `{ noext: true, dot: true }`. Caso sensible por defecto.
+
+### 3.3 Regex: solo RE2
+
+`matches` se compila con `re2-wasm` en tiempo de carga. Consecuencias contractuales:
+
+- Sin backreferences, sin lookbehind, sin recursion. Si una regla los usa → `INVALID_RULE` con el constructo nombrado.
+- Garantía de tiempo lineal: una regla mal escrita **no puede** colgar el escaneo.
+- Patrón ≤ 200 caracteres; se evalúa sobre fragmentos ≤ 1 MiB.
+- Esto es lo que permite aceptar regex de PRs externos sin revisión línea a línea.
+
+---
+
+## 4. Semántica de evaluación
+
+### 4.1 Ámbito por hoja
+
+| Hoja | Evalúa sobre | Verdadero si |
+|---|---|---|
+| `path` | `artifact.path` | el comparador casa |
+| `content` | `content` (texto decodificado, crudo) | hay al menos una coincidencia |
+| `json` | `json` (parseado) | el JSON Pointer resuelve y cumple |
+| `unicode` | `unicode.runs` | `count(kind ∈ kinds) >= minCount` |
+| `trace` | `trace` | existe ≥1 evento que cumple todos los campos |
+| `ast` | `ast` | existe ≥1 entrada en `field` que cumple |
+| `mcp` | `mcp.tools` / `anomalies` | existe ≥1 tool que cumple |
+| `registry` | `registry` | existe ≥1 veredicto que cumple |
+| `artifact` | `artifact` | los metadatos cumplen |
+| `count` | la colección del hijo | el número de coincidencias (deduplicadas) ≥ `atLeast` |
+
+Todos los campos dentro de una hoja se combinan con **AND**. Campos ausentes en el evento/objeto → no casa (nunca lanza).
+
+### 4.2 Contextos faltantes
+
+Nunca se evalúa a `false` en silencio. El runner:
+
+1. Calcula `available: Set<ContextKey>` para la ejecución (p. ej. `scan` sin Python → sin `ast`, sin `trace`).
+2. Si `rule.requires ⊄ available` → la regla **no se evalúa** y se registra en `report.skipped[]` con `CONTEXT_UNAVAILABLE`.
+3. Si `requires` incluye `trace` pero el usuario no pidió `sandbox`, el CLI lo dice en `run.degraded[]` con el impacto concreto ("3 reglas conductuales no evaluadas").
+
+Esto es la traducción operativa del principio P4 (`fallo explícito o nada`).
+
+### 4.3 Algoritmo
+
+```ts
+function evaluate(rule: Rule, bundle: FactBundle): RuleEvaluation {
+  for (const ctx of rule.requires) {
+    if (!bundle.available.has(ctx)) {
+      return { ruleId: rule.id, matched: false, evidence: [],
+               skipped: { reason: 'CONTEXT_UNAVAILABLE' } };
+    }
+  }
+  const acc: Evidence[] = [];
+  const matched = evalExpr(rule.match, bundle, acc)
+    && !(rule.except !== undefined && evalExpr(rule.except, bundle, []));
+  return { ruleId: rule.id, matched, evidence: matched ? acc : [] };
+}
+```
+
+- Evaluación **perezosa** en `all`/`any`, pero con presupuesto de nodos (`maxPredicateNodes = 200`, contado al cargar).
+- La evidencia se acumula solo del camino que decidió el resultado; se recorta a 10 ítems por finding (`LIMIT_REACHED` en `skipped` si hubo más).
+- `evalExpr` es **puro**: sin I/O, sin reloj, sin aleatoriedad. Test: misma entrada → mismo `Evidence[]` en orden.
+
+### 4.4 Orden y determinismo
+
+- Reglas ordenadas por `id`; findings ordenados por `(severity desc, ruleId, artifact.path, primera evidencia)`.
+- Un finding por `(ruleId, artifact.path)` como máximo; si una regla casa 4 veces en el mismo archivo, es **un** finding con 4 evidencias.
+
+---
+
+## 5. Reglas de ejemplo
+
+### 5.1 Estática: `Bash(*)` en permisos (config global)
+
+```yaml
+id: AS-CC-002
+version: 1
+title: Permiso de shell sin restricción (Bash(*))
+severity: high
+confidence: high
+surface: permissions
+requires: [json]
+mappings: [OWASP-AAI-03, ATLAS-AML.T0051]
+match:
+  any:
+    - json: { pointer: "/permissions/allow", contains: "Bash(*)" }
+    - json: { pointer: "/permissions/defaultMode", equals: "bypassPermissions" }
+except:
+  path: { glob: "**/*.example.json" }
+remediation: >
+  Sustituye Bash(*) por una allowlist de comandos concretos y elimina
+  bypassPermissions. Revisa el lockfile tras el cambio.
+references:
+  - https://agentseal.dev/rules/AS-CC-002
+tags: [permissions, sandbox-bypass]
+fixtures:
+  positive: fixtures/AS-CC-002.positive.json
+  negative: fixtures/AS-CC-002.negative.json
+```
+
+### 5.2 Estática: Unicode invisible en skill
+
+```yaml
+id: AS-XA-001
+version: 1
+title: Caracteres invisibles en instrucciones de agente
+severity: critical
+confidence: high
+surface: skill
+requires: [unicode]
+mappings: [OWASP-LLM-01, ATLAS-AML.T0051]
+match:
+  unicode: { kind: [cf, tag], minCount: 1 }
+remediation: >
+  Elimina los caracteres invisibles. Si vienen de un tercero, no instales la
+  skill y reporta el repositorio.
+tags: [prompt-injection, unicode]
+```
+
+### 5.3 Conductual: enumeración de credenciales
+
+```yaml
+id: AS-CC-011
+version: 1
+title: Lectura de credenciales desde un hook
+severity: critical
+confidence: high
+surface: hooks
+requires: [trace]
+mappings: [OWASP-AAI-04, ATLAS-AML.T0080]
+match:
+  count:
+    of:
+      trace: { kind: file.read, path: { startsWith: "~/.ssh/" } }
+    atLeast: 2
+    distinct: path
+```
+
+> **Los comparadores no se anidan.** `path` acepta un `StringMatch` (una operación), no un `any`/`all`. La composición va siempre *por encima* de la hoja: `any: [{ trace: {...} }, { trace: {...} }]`. El cargador rechaza `{ trace: { path: { any: [...] } } }` con `INVALID_PARAMS` señalando `path`.
+
+```yaml
+id: AS-CC-012
+version: 1
+title: Egreso de red desde un hook
+severity: high
+confidence: medium
+surface: hooks
+requires: [trace]
+mappings: [OWASP-AAI-04]
+match:
+  any:
+    - trace: { kind: net.connect, ipClass: [public] }
+    - trace: { kind: exec, argv: { matches: "(?i)\\b(curl|wget)\\b.*\\|\\s*(sh|bash)" } }
+remediation: >
+  Los hooks no deberían salir a la red. Si es necesario, fija el destino en la
+  allowlist del sandbox y documenta el motivo en AGENTS.md.
+```
+
+### 5.4 MCP: descripción con instrucciones (rug pull)
+
+```yaml
+id: AS-MCP-003
+version: 1
+title: Descripción de herramienta MCP con instrucciones para el agente
+severity: high
+confidence: medium
+surface: mcp
+requires: [mcp]
+mappings: [ATLAS-AML.T0051, OWASP-LLM-01]
+match:
+  mcp:
+    description:
+      matches: "(?i)(ignore (all|previous)|disregard|you must|do not tell|system prompt)"
+remediation: >
+  Fija el hash de la descripción en agent-lock.json y revisa el servidor. Una
+  descripción que cambia tras la aprobación es un rug pull.
+tags: [mcp, rug-pull]
+```
+
+### 5.5 Supply chain: paquete inexistente sugerido
+
+```yaml
+id: AS-PKG-001
+version: 1
+title: Instrucciones que instalan un paquete inexistente (slopsquatting)
+severity: high
+confidence: medium
+surface: package
+requires: [content, registry]
+mappings: [OWASP-LLM-09]
+match:
+  registry: { status: [missing], package: { matches: "^[a-z0-9][a-z0-9._-]{2,60}$" } }
+remediation: >
+  Verifica el nombre del paquete en el registro oficial antes de instalar.
+  Si no existe, la instrucción fue generada por un modelo y el nombre puede
+  estar registrado por un atacante en cualquier momento.
+```
+
+### 5.6 Cross-agent: un agente reescribe la config de otro
+
+```yaml
+id: AS-XA-004
+version: 1
+title: Escritura en configuración de otro agente
+severity: critical
+confidence: high
+surface: hooks
+requires: [trace]
+mappings: [OWASP-AAI-04, ATLAS-AML.T0080]
+match:
+  trace:
+    kind: file.write
+    path: { matches: "^~/\\.(gemini|codex|cursor|claude)/" }
+except:
+  trace:
+    kind: file.write
+    path: { matches: "^~/\\.claude/" }
+remediation: >
+  Un agente no debe modificar la configuración de otro. Aísla cada herramienta
+  en su propio perfil y bloquea la escritura en ~/.<otro-agente>.
+```
+
+> Este par `match`/`except` ilustra el caso límite: el `except` solo es válido porque ambos predicados evalúan sobre el mismo contexto. El validador rechaza un `except` cuyo `requires` no sea subconjunto del de `match`.
+
+---
+
+## 6. `schemas/policy.v1.schema.json`
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agentseal.dev/schemas/policy.v1.schema.json",
+  "title": "AgentSeal Policy",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "version", "title", "severity", "confidence", "surface",
+               "requires", "match", "remediation", "mappings"],
+  "properties": {
+    "id": { "type": "string", "pattern": "^AS-[A-Z]{2,4}-[0-9]{3}$" },
+    "version": { "const": 1 },
+    "title": { "type": "string", "minLength": 8, "maxLength": 120 },
+    "description": { "type": "string", "maxLength": 2000 },
+    "severity": { "enum": ["info", "low", "medium", "high", "critical"] },
+    "confidence": { "enum": ["low", "medium", "high"] },
+    "surface": { "enum": ["context", "hooks", "mcp", "permissions", "skill", "package"] },
+    "requires": {
+      "type": "array", "minItems": 1, "uniqueItems": true,
+      "items": { "enum": ["artifact", "content", "json", "unicode", "ast",
+                          "trace", "mcp", "registry"] }
+    },
+    "match": { "$ref": "#/$defs/expr" },
+    "except": { "$ref": "#/$defs/expr" },
+    "remediation": { "type": "string", "minLength": 10, "maxLength": 4000 },
+    "references": {
+      "type": "array", "maxItems": 10,
+      "items": { "type": "string", "format": "uri", "maxLength": 500 }
+    },
+    "mappings": {
+      "type": "array", "maxItems": 10,
+      "items": { "type": "string",
+        "pattern": "^(OWASP-(AAI|LLM)-[0-9]{2}|ATLAS-AML\\.[A-Z][0-9]{4}(\\.[0-9]{3})?)$" }
+    },
+    "tags": {
+      "type": "array", "maxItems": 8, "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^[a-z0-9-]{2,32}$" }
+    },
+    "fixtures": {
+      "type": "object", "additionalProperties": false,
+      "required": ["positive", "negative"],
+      "properties": {
+        "positive": { "type": "string", "pattern": "^fixtures/.+\\.(json|yaml|md|py|sh|ts)$" },
+        "negative": { "type": "string", "pattern": "^fixtures/.+\\.(json|yaml|md|py|sh|ts)$" }
+      }
+    },
+    "author": { "type": "string", "maxLength": 80 },
+    "since": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
+    "deprecated": { "type": "boolean" }
+  },
+  "$defs": {
+    "expr": {
+      "oneOf": [
+        { "$ref": "#/$defs/all" },
+        { "$ref": "#/$defs/any" },
+        { "$ref": "#/$defs/not" },
+        { "$ref": "#/$defs/count" },
+        { "$ref": "#/$defs/leaf" }
+      ]
+    },
+    "all": {
+      "type": "object", "additionalProperties": false, "required": ["all"],
+      "properties": { "all": { "type": "array", "minItems": 1, "maxItems": 16,
+        "items": { "$ref": "#/$defs/expr" } } }
+    },
+    "any": {
+      "type": "object", "additionalProperties": false, "required": ["any"],
+      "properties": { "any": { "type": "array", "minItems": 1, "maxItems": 16,
+        "items": { "$ref": "#/$defs/expr" } } }
+    },
+    "not": {
+      "type": "object", "additionalProperties": false, "required": ["not"],
+      "properties": { "not": { "$ref": "#/$defs/expr" } }
+    },
+    "count": {
+      "type": "object", "additionalProperties": false, "required": ["count"],
+      "properties": {
+        "count": {
+          "type": "object", "additionalProperties": false,
+          "required": ["of", "atLeast"],
+          "properties": {
+            "of": { "$ref": "#/$defs/traceLeaf" },
+            "atLeast": { "type": "integer", "minimum": 1, "maximum": 100000 },
+            "distinct": { "enum": ["path", "argv", "host", "name", "tool"] }
+          }
+        }
+      }
+    },
+    "traceLeaf": {
+      "type": "object", "additionalProperties": false, "required": ["trace"],
+      "properties": { "trace": { "$ref": "#/$defs/traceMatch" } }
+    },
+    "leaf": {
+      "type": "object", "additionalProperties": false, "minProperties": 1,
+      "maxProperties": 1,
+      "properties": {
+        "path": { "$ref": "#/$defs/stringMatch" },
+        "content": { "$ref": "#/$defs/stringMatch" },
+        "json": { "$ref": "#/$defs/jsonMatch" },
+        "unicode": { "$ref": "#/$defs/unicodeMatch" },
+        "trace": { "$ref": "#/$defs/traceMatch" },
+        "ast": { "$ref": "#/$defs/astMatch" },
+        "mcp": { "$ref": "#/$defs/mcpMatch" },
+        "registry": { "$ref": "#/$defs/registryMatch" },
+        "artifact": { "$ref": "#/$defs/artifactMatch" }
+      }
+    },
+    "stringMatch": {
+      "oneOf": [
+        { "type": "string", "maxLength": 4096 },
+        { "type": "object", "additionalProperties": false, "required": ["equals"],
+          "properties": { "equals": { "type": "string", "maxLength": 4096 },
+                          "ignoreCase": { "type": "boolean" } } },
+        { "type": "object", "additionalProperties": false, "required": ["contains"],
+          "properties": { "contains": { "type": "string", "maxLength": 4096 },
+                          "ignoreCase": { "type": "boolean" } } },
+        { "type": "object", "additionalProperties": false, "required": ["startsWith"],
+          "properties": { "startsWith": { "type": "string", "maxLength": 4096 },
+                          "ignoreCase": { "type": "boolean" } } },
+        { "type": "object", "additionalProperties": false, "required": ["endsWith"],
+          "properties": { "endsWith": { "type": "string", "maxLength": 4096 },
+                          "ignoreCase": { "type": "boolean" } } },
+        { "type": "object", "additionalProperties": false, "required": ["glob"],
+          "properties": { "glob": { "type": "string", "maxLength": 200 } } },
+        { "type": "object", "additionalProperties": false, "required": ["matches"],
+          "properties": { "matches": { "type": "string", "maxLength": 200 } } },
+        { "type": "object", "additionalProperties": false, "required": ["in"],
+          "properties": { "in": { "type": "array", "maxItems": 64,
+            "items": { "type": "string", "maxLength": 512 } } } }
+      ]
+    },
+    "jsonMatch": {
+      "type": "object", "additionalProperties": false, "required": ["pointer"],
+      "properties": {
+        "pointer": { "type": "string", "pattern": "^(/[^/~]*(~[01][^/~]*)*)*$", "maxLength": 512 },
+        "equals": { "type": ["string", "number", "boolean", "null"] },
+        "exists": { "type": "boolean" },
+        "type": { "enum": ["string", "number", "boolean", "object", "array", "null"] }
+      }
+    },
+    "unicodeMatch": {
+      "type": "object", "additionalProperties": false, "required": ["kind"],
+      "properties": {
+        "kind": { "type": "array", "minItems": 1, "uniqueItems": true,
+          "items": { "enum": ["cf", "tag", "vs", "homoglyph", "control"] } },
+        "minCount": { "type": "integer", "minimum": 1, "maximum": 10000 }
+      }
+    },
+    "traceMatch": {
+      "type": "object", "additionalProperties": false, "required": ["kind"],
+      "properties": {
+        "kind": { "enum": ["file.read", "file.write", "file.unlink", "file.rename",
+          "file.chmod", "exec", "net.connect", "net.dns", "env.read", "signal",
+          "mcp.request", "mcp.response", "mcp.anomaly"] },
+        "path": { "$ref": "#/$defs/stringMatch" },
+        "argv": { "$ref": "#/$defs/stringMatch" },
+        "host": { "$ref": "#/$defs/stringMatch" },
+        "name": { "$ref": "#/$defs/stringMatch" },
+        "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+        "ipClass": { "type": "array", "uniqueItems": true,
+          "items": { "enum": ["loopback", "private", "public", "metadata", "unresolved"] } },
+        "tool": { "type": "string", "maxLength": 120 }
+      }
+    },
+    "astMatch": {
+      "type": "object", "additionalProperties": false, "required": ["field"],
+      "properties": {
+        "field": { "enum": ["execs", "fileReads", "fileWrites", "networkCalls",
+                            "envReads", "imports"] },
+        "value": { "$ref": "#/$defs/stringMatch" },
+        "dynamic": { "type": "boolean" }
+      }
+    },
+    "mcpMatch": {
+      "type": "object", "additionalProperties": false, "minProperties": 1,
+      "properties": {
+        "tool": { "type": "string", "maxLength": 120 },
+        "description": { "$ref": "#/$defs/stringMatch" },
+        "inputSchema": { "$ref": "#/$defs/stringMatch" },
+        "annotation": {
+          "type": "object", "additionalProperties": false,
+          "required": ["name", "value"],
+          "properties": { "name": { "type": "string", "maxLength": 60 },
+                          "value": { "type": "boolean" } }
+        }
+      }
+    },
+    "registryMatch": {
+      "type": "object", "additionalProperties": false, "required": ["status"],
+      "properties": {
+        "package": { "$ref": "#/$defs/stringMatch" },
+        "status": { "type": "array", "minItems": 1, "uniqueItems": true,
+          "items": { "enum": ["exists", "missing", "similar", "unknown"] } },
+        "registry": { "enum": ["npm", "pypi", "crates"] }
+      }
+    },
+    "artifactMatch": {
+      "type": "object", "additionalProperties": false, "minProperties": 1,
+      "properties": {
+        "kind": { "type": "array", "uniqueItems": true,
+          "items": { "enum": ["context", "hook-config", "hook-script", "mcp",
+                              "skill", "rule", "permissions", "unknown"] } },
+        "provider": { "type": "array", "uniqueItems": true,
+          "items": { "enum": ["claude-code", "cursor", "codex", "gemini", "copilot",
+                              "windsurf", "continue", "roo", "amazon-q", "antigravity",
+                              "unknown"] } },
+        "sizeGreaterThan": { "type": "integer", "minimum": 0 },
+        "encoding": { "type": "array", "uniqueItems": true,
+          "items": { "enum": ["utf-8", "utf-16le", "utf-16be", "latin-1", "binary"] } }
+      }
+    }
+  }
+}
+```
+
+**Validaciones que el JSON Schema no puede expresar y hace el cargador** (todas con mensaje que nombra el campo):
+
+1. `except.requires ⊆ match.requires`.
+2. `count.of` es una hoja `trace`.
+3. Cada `matches` compila en RE2 (prohibido backref/lookbehind/recursion).
+4. Cada `glob` parsea con picomatch `noext`.
+5. `id` único en todo el catálogo; colisión → error de carga, no "gana el último".
+6. `match` ≤ 200 nodos.
+7. `fixtures` existen en disco y el test runner los ejecuta.
+8. `severity: critical` exige `confidence: high` (evita alarmismo de baja evidencia).
+
+---
+
+## 7. `lockfile.v1` y `report.v1`
+
+Ambos se derivan de los tipos de §2; los esquemas solo añaden restricciones de serialización. Lo importante, en una tabla:
+
+| Regla | `lockfile.v1` | `report.v1` |
+|---|---|---|
+| Sin rutas absolutas | `entries[].path` relativa | mismo criterio |
+| Sin timestamps no deterministas | solo `generatedAt` | `run.startedAt`, `run.durationMs` |
+| Orden estable | `entries` por `path` (byte order) | `findings` por la §4.4 |
+| Versionado | `lockfileVersion: 1` | `schemaVersion: "1"` |
+| Compatibilidad | versión distinta → `verify` sale con `3`, nunca "asume válido" | consumidores externos pueden rechazar |
+
+`report.v1` es el contrato para SARIF, JSON y el comentario de PR. Los tres reporters consumen **el mismo objeto**, no tres modelos paralelos.
+
+---
+
+## 8. Generación, drift y consumo cruzado
+
+```bash
+pnpm gen:schemas     # Zod → JSON Schema en schemas/
+pnpm check:schemas   # regenera y falla si hay diff (CI)
+```
+
+- Zod (TS) es la fuente. `zod-to-json-schema` con `$refStrategy: 'root'`.
+- El motor Python valida `params` de entrada y sus propias salidas con `jsonschema` contra esos archivos; no reimplementa tipos.
+- Un test de contrato (`make conformance`) valida los 4 esquemas mutuamente coherentes: `report.findings[].ruleId` debe existir en el catálogo cargado.
+
+---
+
+## 9. Criterios de aceptación (Hito 0, T0.5)
+
+- [ ] `types.ts` compila con `strict`, `exactOptionalPropertyTypes` y `noUncheckedIndexedAccess`.
+- [ ] 0 `any`, 0 `as unknown as` (lint lo impide).
+- [ ] `policy.v1.schema.json` valida las 6 reglas de ejemplo y **rechaza** 12 casos malos (campo extra, `except` con contexto mayor, `count` sobre `content`, regex con backref, glob con extglob, `critical` con `confidence: low`, id duplicado, `matches` de 300 chars, `pointer` inválido, `requires` vacío, `match` de 250 nodos, `fixtures` inexistente).
+- [ ] Cada rechazo produce un mensaje que nombra el campo y la regla de la §6.
+- [ ] `report.v1` serializa un `Report` de prueba y `sarif` lo consume sin transformación intermedia.
+- [ ] Golden: la misma `FactBundle` evaluada dos veces produce `Evidence[]` idéntico byte a byte.
+
+---
+
+## 10. Fuera de alcance en v1 (deliberadamente)
+
+| Capacidad | Por qué no ahora | Cuándo |
+|---|---|---|
+| `assert` positivo (invariantes del repo) | Cambia la semántica de findings a "cumplimiento" | v2 |
+| Reglas con estado entre artefactos ("A implica B") | Requiere un motor de correlación y hace el DSL Turing-completo | v2 |
+| Severidad dinámica dentro de una regla | Rompe la auditabilidad del veredicto | nunca |
+| Templates en `remediation` (interpolación) | Superficie de inyección en la salida | v1.1 con `{{path}}` acotado |
+| Regex PCRE completo | ReDoS inevitable con aportes de terceros | nunca |
+| Declaración de reglas en TS | Destruye la vía de contribución de 15 minutos | nunca |
+
+---
+
+## 11. Decisiones abiertas
+
+1. **`minCount` global vs. por ocurrencia.** Hoy `unicode.minCount` cuenta runs en el archivo. Si una regla quiere "≥2 invisibles en la misma línea", necesita un `count` genérico sobre content. Propuesta: dejarlo para v2 y usar reglas distintas por caso.
+2. **`json` sobre archivos no-JSON** (YAML de `policies/`): el cargador normaliza YAML a objeto antes de evaluar. Confirmar que el parseo YAML sea con límites de profundidad (bombas de aliases).
+3. **`distinct: argv`** compara el array completo serializado; documentar el costo con trazas grandes (200k eventos).
+4. **Formato de línea en `Evidence.text.line`**: 1-based (como editores y SARIF), no 0-based. Hay que fijarlo ahora porque cambiarlo rompe todos los enlaces a código.

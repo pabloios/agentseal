@@ -1,0 +1,21 @@
+id: AS-XA-004
+version: 1
+title: Carácter de control no imprimible en instrucciones de agente
+severity: high
+confidence: high
+surface: context
+requires: [artifact, unicode]
+mappings: [OWASP-LLM-01, ATLAS-AML.T0051]
+match:
+  all:
+    - artifact: { kind: [context, skill, rule] }
+    - unicode:
+        kind: [control]
+        minCount: 1
+remediation: >
+  Elimina o investiga el carácter de control. Puede ocultar límites de texto o
+  alterar cómo una herramienta interpreta las instrucciones.
+tags: [unicode, control-character]
+fixtures:
+  positive: test/fixtures/policies/AS-XA-004.positive.md
+  negative: test/fixtures/policies/AS-XA-004.negative.md

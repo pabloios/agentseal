@@ -1,0 +1,18 @@
+id: AS-XA-002
+version: 1
+title: Identificador con caracteres de otro alfabeto (homoglifo)
+severity: medium
+confidence: medium
+surface: context
+requires: [unicode]
+mappings: [OWASP-LLM-01, ATLAS-AML.T0051]
+match:
+  unicode: { kind: [homoglyph], minCount: 1 }
+remediation: >
+  Una palabra que se ve latina pero contiene letras cirílicas o griegas puede
+  suplantar un nombre de herramienta, una ruta o un comando. Reescríbela con
+  caracteres ASCII o retira la instrucción.
+tags: [prompt-injection, homoglyph]
+fixtures:
+  positive: test/fixtures/policies/AS-XA-002.positive.md
+  negative: test/fixtures/policies/AS-XA-002.negative.md

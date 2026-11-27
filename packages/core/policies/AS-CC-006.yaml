@@ -1,0 +1,19 @@
+id: AS-CC-006
+version: 1
+title: Configuración que desactiva la aprobación de acciones
+severity: high
+confidence: high
+surface: permissions
+requires: [artifact, json]
+mappings: [OWASP-AAI-03, ATLAS-AML.T0051]
+match:
+  all:
+    - artifact: { kind: [hook-config] }
+    - json: { pointer: /approvalMode, equals: never }
+remediation: >
+  Conserva la aprobación interactiva para acciones sensibles y configura una
+  allowlist explícita en lugar de desactivar las confirmaciones.
+tags: [permissions, approval]
+fixtures:
+  positive: test/fixtures/policies/AS-CC-006.positive.json
+  negative: test/fixtures/policies/AS-CC-006.negative.json

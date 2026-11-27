@@ -1,0 +1,20 @@
+id: AS-CC-010
+version: 1
+title: Permiso de shell para comandos destructivos o privilegiados
+severity: high
+confidence: medium
+surface: permissions
+requires: [artifact, content]
+mappings: [OWASP-AAI-03, ATLAS-AML.T0051]
+match:
+  all:
+    - artifact: { kind: [hook-config] }
+    - content:
+        matches: '(?i)"Bash\((sudo|rm\s+-rf|chmod\s+777)[^)]*\)"'
+remediation: >
+  Sustituye el permiso amplio por comandos acotados y revisados. No concedas al
+  agente operaciones destructivas o privilegiadas sin aprobación.
+tags: [permissions, shell]
+fixtures:
+  positive: test/fixtures/policies/AS-CC-010.positive.json
+  negative: test/fixtures/policies/AS-CC-010.negative.json

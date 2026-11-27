@@ -1,0 +1,125 @@
+#!/usr/bin/env node
+import {
+  EXIT,
+  RuleError,
+  UsageError,
+  buildReport,
+  describeError,
+  detectProviders,
+  discover,
+  evaluateInventory,
+  exitCodeFor,
+  failsAt,
+  loadBuiltinRules,
+  loadBaseline,
+  loadConfig,
+  loadRulesFromDir,
+  mergeRulePacks,
+  resolveRoot,
+  type RulePack,
+} from '@agentseal/core';
+import { parseArgs, resolveScanOptions, usage, type ParsedArgs } from './args.js';
+import { renderHuman, toJsonReport } from './render.js';
+import { TOOL_NAME, VERSION } from './version.js';
+
+async function main(argv: readonly string[]): Promise<number> {
+  let parsed: ParsedArgs;
+  try {
+    parsed = parseArgs(argv);
+  } catch (error) {
+    process.stderr.write(`${describeError(error)}\n\n${usage()}`);
+    return exitCodeFor(error);
+  }
+
+  if (parsed.command === 'help') {
+    process.stdout.write(usage());
+    return EXIT.ok;
+  }
+  if (parsed.command === 'version') {
+    process.stdout.write(`${TOOL_NAME} ${VERSION}\n`);
+    return EXIT.ok;
+  }
+
+  const startedAt = new Date();
+
+  try {
+    const root = await resolveRoot(parsed.root ?? (await defaultRoot()));
+    const config = await loadConfig(root);
+    const options = resolveScanOptions(parsed, config);
+    const baseline =
+      parsed.baseline === undefined ? undefined : await loadBaseline(parsed.baseline);
+    const rulePack = await loadRulePacks(parsed);
+    const inventory = await discover({
+      root,
+      include: options.include,
+      exclude: options.exclude,
+      ...(parsed.providers.length > 0 ? { providers: parsed.providers } : {}),
+      maxFiles: options.maxFiles,
+      ...(options.maxDepth !== undefined ? { maxDepth: options.maxDepth } : {}),
+      maxFileBytes: options.maxFileBytes,
+    });
+
+    const evaluation = evaluateInventory(inventory, {
+      rules: rulePack.rules,
+      ignore: config.ignore,
+      ...(baseline !== undefined ? { baseline } : {}),
+      configPath: 'agentseal.config.json',
+    });
+    const hints = await detectProviders(inventory.root);
+    const report = buildReport({
+      inventory,
+      evaluation,
+      providerHints: hints,
+      tool: { name: TOOL_NAME, version: VERSION },
+      startedAt,
+      durationMs: Date.now() - startedAt.getTime(),
+    });
+
+    process.stdout.write(
+      options.json
+        ? `${JSON.stringify(toJsonReport(report), null, 2)}\n`
+        : renderHuman(report, { quiet: options.quiet }),
+    );
+
+    return failsAt(evaluation.findings, options.failOn) ? EXIT.findings : EXIT.ok;
+  } catch (error) {
+    if (error instanceof RuleError) {
+      process.stderr.write(`${error.toString()}\n`);
+      return EXIT.usage;
+    }
+    process.stderr.write(`${describeError(error)}\n`);
+    return exitCodeFor(error);
+  }
+}
+
+async function loadRulePacks(parsed: Extract<ParsedArgs, { command: 'scan' }>): Promise<RulePack> {
+  const packs: RulePack[] = [];
+  if (parsed.builtinRules) packs.push(await loadBuiltinRules());
+  for (const dir of parsed.rulesDirs) packs.push(await loadRulesFromDir(dir));
+
+  if (packs.length === 0) {
+    throw new UsageError('NO_RULES', '--no-builtin leaves no rule pack to evaluate');
+  }
+  return mergeRulePacks(packs);
+}
+
+/**
+ * With no explicit root, only scan the cwd when it looks like an agent
+ * project. Scanning a bare directory by accident is how a CLI becomes slow
+ * and noisy in CI.
+ */
+async function defaultRoot(): Promise<string> {
+  const cwd = process.cwd();
+  const hints = await detectProviders(cwd);
+  if (hints.length === 0) {
+    throw new UsageError(
+      'NO_ROOT',
+      'no root given and no agent configuration found in the current directory',
+      { cwd },
+    );
+  }
+  return cwd;
+}
+
+const code = await main(process.argv.slice(2));
+process.exitCode = code;

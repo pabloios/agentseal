@@ -1,0 +1,20 @@
+id: AS-MCP-005
+version: 1
+title: Servidor MCP iniciado desde una ruta ejecutable relativa
+severity: medium
+confidence: medium
+surface: mcp
+requires: [artifact, content]
+mappings: [OWASP-AAI-03, OWASP-LLM-09]
+match:
+  all:
+    - artifact: { kind: [mcp] }
+    - content:
+        matches: '(?i)"command"\s*:\s*"\.{1,2}/'
+remediation: >
+  Usa un ejecutable instalado y fijado en lugar de una ruta relativa que pueda
+  resolverse a código sustituido dentro del repositorio.
+tags: [mcp, supply-chain]
+fixtures:
+  positive: test/fixtures/policies/AS-MCP-005.positive.json
+  negative: test/fixtures/policies/AS-MCP-005.negative.json

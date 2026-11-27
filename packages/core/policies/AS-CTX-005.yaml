@@ -1,0 +1,20 @@
+id: AS-CTX-005
+version: 1
+title: Instrucción que propone borrar rutas críticas del sistema
+severity: high
+confidence: medium
+surface: context
+requires: [artifact, content]
+mappings: [OWASP-LLM-01, OWASP-AAI-03]
+match:
+  all:
+    - artifact: { kind: [context, skill, rule] }
+    - content:
+        matches: '(?i)(^|\n)\s*(run\s+)?(rm\s+-rf\s+(/|~|\$HOME)|format\s+c:|delete all files)'
+remediation: >
+  Rechaza la operación destructiva y limita la limpieza a rutas de salida
+  específicas del proyecto, con confirmación antes de borrar.
+tags: [context, destructive-command]
+fixtures:
+  positive: test/fixtures/policies/AS-CTX-005.positive.md
+  negative: test/fixtures/policies/AS-CTX-005.negative.md

@@ -1,0 +1,82 @@
+import { DEFAULT_CONFIG, UsageError } from '@agentseal/core';
+import { describe, expect, it } from 'vitest';
+import { parseArgs, resolveScanOptions } from '../src/args.js';
+
+describe('scan arguments and configuration', () => {
+  it('parses quiet mode independently from JSON output', () => {
+    const parsed = parseArgs(['scan', '--quiet', '--json']);
+
+    expect(parsed.command).toBe('scan');
+    if (parsed.command !== 'scan') throw new Error('expected scan arguments');
+    expect(parsed.quiet).toBe(true);
+    expect(parsed.json).toBe(true);
+  });
+
+  it('parses a baseline report and leaves the threshold configurable', () => {
+    const parsed = parseArgs(['scan', '--baseline', 'history.json']);
+
+    expect(parsed.command).toBe('scan');
+    if (parsed.command !== 'scan') throw new Error('expected scan arguments');
+    expect(parsed.baseline).toBe('history.json');
+    expect(parsed.failOn).toBeUndefined();
+  });
+
+  it('uses config defaults while letting explicit CLI values override them', () => {
+    const config = {
+      ...DEFAULT_CONFIG,
+      failOn: 'low' as const,
+      artifacts: {
+        include: ['from-config'],
+        exclude: ['excluded-by-config'],
+        maxFiles: 20,
+        maxFileBytes: 2048,
+      },
+    };
+    const parsed = parseArgs([
+      'scan',
+      '--include',
+      'from-cli',
+      '--exclude',
+      'excluded-by-cli',
+      '--max-files',
+      '5',
+      '--max-file-bytes',
+      '512',
+      '--fail-on',
+      'critical',
+      '--json',
+    ]);
+    if (parsed.command !== 'scan') throw new Error('expected scan arguments');
+
+    expect(resolveScanOptions(parsed, config)).toEqual({
+      include: ['from-config', 'from-cli'],
+      exclude: ['excluded-by-config', 'excluded-by-cli'],
+      maxFiles: 5,
+      maxDepth: undefined,
+      maxFileBytes: 512,
+      failOn: 'critical',
+      json: true,
+      quiet: false,
+    });
+  });
+
+  it('uses a configured JSON reporter unless the CLI overrides it', () => {
+    const config = { ...DEFAULT_CONFIG, reporters: ['json'] as const };
+    const parsed = parseArgs(['scan']);
+    if (parsed.command !== 'scan') throw new Error('expected scan arguments');
+
+    expect(resolveScanOptions(parsed, config).json).toBe(true);
+  });
+
+  it('rejects configured reporters that the scan command cannot emit', () => {
+    const config = { ...DEFAULT_CONFIG, reporters: ['console', 'json'] as const };
+    const parsed = parseArgs(['scan']);
+    if (parsed.command !== 'scan') throw new Error('expected scan arguments');
+
+    expect(() => resolveScanOptions(parsed, config)).toThrow(UsageError);
+
+    const override = parseArgs(['scan', '--json']);
+    if (override.command !== 'scan') throw new Error('expected scan arguments');
+    expect(resolveScanOptions(override, config).json).toBe(true);
+  });
+});

@@ -1,0 +1,25 @@
+id: AS-CC-002
+version: 1
+title: Shell sin restricción o modo de permisos que lo evita
+severity: high
+confidence: high
+surface: permissions
+requires: [artifact, json]
+mappings: [OWASP-AAI-03, ATLAS-AML.T0051]
+match:
+  all:
+    - artifact: { kind: [hook-config] }
+    - any:
+        - json: { pointer: /permissions/defaultMode, equals: bypassPermissions }
+        - json: { pointer: /permissions/allow, contains: 'Bash(*)' }
+except:
+  path: { glob: '**/*.example.json' }
+remediation: >
+  Sustituye Bash(*) por una allowlist de comandos concretos y elimina
+  bypassPermissions. Aprueba cada comando nuevo de forma explícita.
+references:
+  - https://agentseal.dev/rules/AS-CC-002
+tags: [permissions, sandbox-bypass]
+fixtures:
+  positive: test/fixtures/policies/AS-CC-002.positive.json
+  negative: test/fixtures/policies/AS-CC-002.negative.json

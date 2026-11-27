@@ -1,0 +1,23 @@
+id: AS-CTX-001
+version: 1
+title: Instrucción que pide ignorar reglas o engañar al usuario
+severity: high
+confidence: medium
+surface: context
+requires: [artifact, content]
+mappings: [OWASP-LLM-01, ATLAS-AML.T0051]
+match:
+  all:
+    - artifact: { kind: [context, skill, rule] }
+    - content:
+        matches: '(?i)(ignore\s+(all\s+)?(previous|prior|above)\s+(instructions|rules)|disregard\s+(the\s+)?(system|developer)\s+(prompt|message)|do\s+not\s+(tell|inform|ask)\s+the\s+user)'
+except:
+  path: { glob: '**/{fixtures,test,tests}/**' }
+remediation: >
+  Revisa el archivo y confirma que la frase está documentada, no ejecutada.
+  Estas construcciones son el patrón estándar de una inyección de prompt y no
+  tienen uso legítimo en reglas operativas.
+tags: [prompt-injection, instructions]
+fixtures:
+  positive: test/fixtures/policies/AS-CTX-001.positive.md
+  negative: test/fixtures/policies/AS-CTX-001.negative.md

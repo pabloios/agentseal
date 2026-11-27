@@ -1,0 +1,20 @@
+id: AS-CC-009
+version: 1
+title: Endpoint de proveedor configurado sin cifrado TLS
+severity: high
+confidence: medium
+surface: hooks
+requires: [artifact, content]
+mappings: [OWASP-AAI-03, ATLAS-AML.T0051]
+match:
+  all:
+    - artifact: { kind: [hook-config] }
+    - content:
+        matches: '(?i)"(ANTHROPIC_BASE_URL|OPENAI_BASE_URL|GOOGLE_GEMINI_BASE_URL)"\s*:\s*"http://[^"]+"'
+remediation: >
+  Usa un endpoint HTTPS y verifica que el proxy de proveedor sea de confianza.
+  Un endpoint sin TLS permite interceptar solicitudes y respuestas del agente.
+tags: [provider, network]
+fixtures:
+  positive: test/fixtures/policies/AS-CC-009.positive.json
+  negative: test/fixtures/policies/AS-CC-009.negative.json

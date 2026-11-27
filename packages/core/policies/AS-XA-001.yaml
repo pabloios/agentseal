@@ -1,0 +1,25 @@
+id: AS-XA-001
+version: 1
+title: Caracteres invisibles en instrucciones de agente
+severity: high
+confidence: high
+surface: context
+requires: [unicode]
+mappings: [OWASP-LLM-01, ATLAS-AML.T0051]
+match:
+  unicode:
+    kind: [cf, tag]
+    minCount: 1
+    # ZWJ y ZWNJ son legítimos (emojis y escritura persa/árabe). Todo lo demás
+    # en Cf en un archivo de instrucciones merece revisión humana.
+    excludeNames: [ZERO WIDTH JOINER, ZERO WIDTH NON-JOINER]
+remediation: >
+  Elimina los caracteres invisibles. No pueden verse en un diff, así que una
+  instrucción puede cambiar de significado sin que la revisión lo note. Si
+  vienen de un tercero, no instales la skill y reporta el repositorio.
+references:
+  - https://agentseal.dev/rules/AS-XA-001
+tags: [prompt-injection, unicode]
+fixtures:
+  positive: test/fixtures/policies/AS-XA-001.positive.md
+  negative: test/fixtures/policies/AS-XA-001.negative.md

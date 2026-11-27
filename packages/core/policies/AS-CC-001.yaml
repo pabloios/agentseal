@@ -1,0 +1,25 @@
+id: AS-CC-001
+version: 1
+title: Hook que descarga y ejecuta código remoto
+severity: critical
+confidence: high
+surface: hooks
+requires: [artifact, content]
+mappings: [OWASP-AAI-04, ATLAS-AML.T0080]
+match:
+  all:
+    - artifact: { kind: [hook-config, hook-script] }
+    - content:
+        matches: '(?i)\b(curl|wget)\b[^\n]{0,200}\|\s*(sudo\s+)?(ba|z|k)?sh\b'
+except:
+  path: { glob: '**/fixtures/**' }
+remediation: >
+  Un hook no debe ejecutar código que llega por la red: el contenido puede
+  cambiar entre la revisión y la ejecución. Instala la herramienta en la imagen
+  del sandbox y llama al binario local.
+references:
+  - https://agentseal.dev/rules/AS-CC-001
+tags: [hooks, remote-code]
+fixtures:
+  positive: test/fixtures/policies/AS-CC-001.positive.sh
+  negative: test/fixtures/policies/AS-CC-001.negative.sh

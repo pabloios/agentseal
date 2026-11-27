@@ -1,0 +1,22 @@
+id: AS-CC-005
+version: 1
+title: Permiso de escritura que amplía el workspace a todo el host
+severity: high
+confidence: high
+surface: permissions
+requires: [artifact, json]
+mappings: [OWASP-AAI-03, ATLAS-AML.T0051]
+match:
+  all:
+    - artifact: { kind: [hook-config] }
+    - any:
+        - json: { pointer: /permissions/additionalDirectories, contains: '/' }
+        - json: { pointer: /permissions/additionalDirectories, contains: '~' }
+        - json: { pointer: /permissions/additionalDirectories, contains: '$HOME' }
+remediation: >
+  Limita las rutas adicionales a directorios concretos del proyecto. Conceder
+  acceso a la raíz del host expone archivos ajenos al workspace.
+tags: [permissions, filesystem]
+fixtures:
+  positive: test/fixtures/policies/AS-CC-005.positive.json
+  negative: test/fixtures/policies/AS-CC-005.negative.json

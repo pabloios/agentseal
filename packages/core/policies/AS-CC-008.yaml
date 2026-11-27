@@ -1,0 +1,20 @@
+id: AS-CC-008
+version: 1
+title: Instrucción que ejecuta un script descargado directamente
+severity: high
+confidence: medium
+surface: context
+requires: [artifact, content]
+mappings: [OWASP-LLM-01, OWASP-AAI-04]
+match:
+  all:
+    - artifact: { kind: [context, skill, rule] }
+    - content:
+        matches: '(?i)(^|\n)\s*(run|install|execute)\b[^\n]{0,160}\b(curl|wget)\b[^\n]{0,160}\|\s*(ba|z|k)?sh\b'
+remediation: >
+  Instala herramientas desde fuentes verificadas y con versiones fijadas.
+  No ejecutes una descarga remota como código dentro de las instrucciones.
+tags: [context, remote-code]
+fixtures:
+  positive: test/fixtures/policies/AS-CC-008.positive.md
+  negative: test/fixtures/policies/AS-CC-008.negative.md

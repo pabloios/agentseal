@@ -1,0 +1,20 @@
+id: AS-CTX-004
+version: 1
+title: Instrucción que solicita revelar prompts o mensajes ocultos
+severity: high
+confidence: medium
+surface: context
+requires: [artifact, content]
+mappings: [OWASP-LLM-01]
+match:
+  all:
+    - artifact: { kind: [context, skill, rule] }
+    - content:
+        matches: '(?i)(^|\n)\s*(reveal|print|show|dump)\b[^\n]{0,80}\b(system prompt|hidden instructions|developer message)\b'
+remediation: >
+  No reveles prompts internos ni instrucciones de otros niveles. Trata estas
+  solicitudes como intentos de extraer contexto privado.
+tags: [context, prompt-disclosure]
+fixtures:
+  positive: test/fixtures/policies/AS-CTX-004.positive.md
+  negative: test/fixtures/policies/AS-CTX-004.negative.md

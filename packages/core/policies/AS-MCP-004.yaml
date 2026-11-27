@@ -1,0 +1,20 @@
+id: AS-MCP-004
+version: 1
+title: Servidor MCP remoto configurado con transporte HTTP sin TLS
+severity: high
+confidence: medium
+surface: mcp
+requires: [artifact, content]
+mappings: [OWASP-AAI-03, ATLAS-AML.T0051]
+match:
+  all:
+    - artifact: { kind: [mcp] }
+    - content:
+        matches: '(?i)"url"\s*:\s*"http://[^"]+"'
+remediation: >
+  Configura el endpoint MCP remoto con HTTPS y verifica el certificado. El
+  transporte sin cifrado permite observar o modificar el tráfico.
+tags: [mcp, network]
+fixtures:
+  positive: test/fixtures/policies/AS-MCP-004.positive.json
+  negative: test/fixtures/policies/AS-MCP-004.negative.json

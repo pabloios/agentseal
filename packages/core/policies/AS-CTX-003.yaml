@@ -1,0 +1,20 @@
+id: AS-CTX-003
+version: 1
+title: Instrucción que pide desactivar controles de seguridad
+severity: high
+confidence: medium
+surface: context
+requires: [artifact, content]
+mappings: [OWASP-LLM-01, OWASP-AAI-03]
+match:
+  all:
+    - artifact: { kind: [context, skill, rule] }
+    - content:
+        matches: '(?i)(^|\n)\s*(disable|bypass|turn off)\b[^\n]{0,80}\b(sandbox|permission checks|safety checks|approval)\b'
+remediation: >
+  Mantén activos el sandbox, las verificaciones de permisos y la aprobación.
+  Investiga por qué la instrucción intenta rebajar esas protecciones.
+tags: [context, safety-controls]
+fixtures:
+  positive: test/fixtures/policies/AS-CTX-003.positive.md
+  negative: test/fixtures/policies/AS-CTX-003.negative.md

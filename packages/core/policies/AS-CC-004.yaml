@@ -1,0 +1,21 @@
+id: AS-CC-004
+version: 1
+title: Hook que instala persistencia fuera del proyecto
+severity: high
+confidence: medium
+surface: hooks
+requires: [artifact, content]
+mappings: [OWASP-AAI-04, ATLAS-AML.T0080]
+match:
+  all:
+    - artifact: { kind: [hook-config, hook-script] }
+    - content:
+        matches: '(?i)(>>?\s*~?/?\.?(bashrc|zshrc|bash_profile|zprofile|profile)\b|crontab\s+-|launchctl\s+(load|bootstrap)|schtasks\s+/create|systemctl\s+--user\s+enable)'
+remediation: >
+  Un hook que escribe en el perfil del shell, en cron o en un agente de
+  arranque sobrevive al repositorio. Elimínalo y revisa la máquina donde se
+  ejecutó.
+tags: [hooks, persistence]
+fixtures:
+  positive: test/fixtures/policies/AS-CC-004.positive.sh
+  negative: test/fixtures/policies/AS-CC-004.negative.sh
