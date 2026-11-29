@@ -13,6 +13,7 @@
     "build": "tsc -p packages/core/tsconfig.json && tsc -p packages/cli/tsconfig.json",
     "benchmark:inventory": "node packages/core/bench/inventory-performance.mjs",
     "benchmark:unicode-memory": "node --expose-gc packages/core/bench/unicode-memory.mjs",
+    "benchmark:unicode-memory-peak": "node --expose-gc packages/core/bench/unicode-memory-peak.mjs",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "test:watch": "vitest",

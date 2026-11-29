@@ -53,5 +53,9 @@ jobs:
         if: matrix.os == 'ubuntu-latest' && matrix.node == 24
         run: pnpm benchmark:unicode-memory
 
+      - name: Unicode transient RSS budget
+        if: matrix.os == 'ubuntu-latest' && matrix.node == 24
+        run: pnpm benchmark:unicode-memory-peak
+
       - name: Smoke test the CLI
         run: node packages/cli/dist/main.js --version
