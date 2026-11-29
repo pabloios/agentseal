@@ -155,7 +155,7 @@ Cuando `O_NOFOLLOW` está disponible, se usa en la apertura. Si no está disponi
 | Cadena de symlinks cuyo último destino escapa del root | omitir cada enlace sin seguir la cadena | `inventory.test.ts` |
 | Directorio symlinkeado | no recorrerlo | `inventory.test.ts` |
 | FIFO o socket dentro del árbol | skip `unreadable`, no tratarlo como archivo | `inventory.test.ts` (Unix; omitido en Windows) |
-| Dispositivo de caracteres | skip `unreadable`, sin abrirlo | `walk.test.ts` con `lstat` simulado (no crea un device node real) |
+| Dispositivo de caracteres | skip `unreadable`, sin abrirlo | `walk.test.ts` fuerza el tipo especial mediante `lstat`; no crea un device node privilegiado |
 | Directorio sin permisos de lectura | skip `unreadable`, continuar el recorrido | `inventory.test.ts` (Unix y usuario no root) |
 | Nombre con bytes que no son UTF-8 | skip `unreadable` al no poder resolver la ruta decodificada | `inventory.test.ts` (Linux; el filesystem de macOS rechaza crearlo y Windows no admite bytes crudos de nombre) |
 | Bucle de symlink | terminar sin recorrerlo | `inventory.test.ts` |
@@ -168,7 +168,7 @@ Cuando `O_NOFOLLOW` está disponible, se usa en la apertura. Si no está disponi
 | Raíz filesystem, inexistente o archivo | rechazar como error de uso | `inventory.test.ts` |
 | NUL y UNC en la raíz | rechazar como error de uso | `inventory.test.ts` |
 
-No está cubierto todavía: device nodes reales (la prueba simula `lstat`). La matriz CI y la fixture canónica pasaron 6/6 en `fa52b9c`. El test de nombres no UTF-8 solo se ejecuta en Linux.
+Las pruebas portables y la fixture canónica pasaron en los seis jobs de CI (Ubuntu/macOS/Windows × Node 22/24) en `78f2018`. Dos límites de prueba son deliberados: no se crea un device node real porque requiere privilegios del sistema; el caso se cubre forzando el resultado de `lstat`. Los nombres con bytes no UTF-8 solo se pueden crear y probar en Linux; macOS y Windows no ofrecen una fixture equivalente.
 
 ---
 
@@ -284,7 +284,7 @@ Ni siquiera para "resolver imports" de un script de hook. El AST (Hito 3) analiz
 
 | Bloque | Cobertura actual | Pendiente |
 |---|---|---|
-| Rutas | Casos listados como cubiertos en §4.3; fixtures generados en `tmp` | Vectores restantes y CI multiplataforma |
+| Rutas | Vectores aplicables cubiertos según §4.3; suite y fixture canónica pasan 6/6 en CI; excepciones de device node y nombre no UTF-8 documentadas | — |
 | Codificación | UTF-8, BOM UTF-8, UTF-16LE/BE, archivo vacío, solo-BOM en UTF-8/LE/BE, bytes inválidos/legacy como binary, finales de línea | — |
 | Unicode | Cf, bidi, tag, variation selectors, control, homoglyphs; matriz de posiciones al inicio, tras BMP/astrales y saltos LF/CRLF; fuzz determinista con 4 seeds y 32 cadenas por seed; límite de 1000 runs; heap retenido máximo de 2 743 784 bytes; aumento RSS muestreado máximo local de 15 433 728 bytes | — |
 | Determinismo | Resultado idéntico en ejecuciones repetidas; árbol generado con 512 artefactos estable en 4 escaneos | — |
@@ -299,9 +299,9 @@ Los fixtures de rutas se generan en tiempo de test en directorios temporales; no
 
 ## 12. Criterios de aceptación (Hito 1)
 
-- [ ] Los vectores implementados de §4.3 pasan en macOS, Linux y Windows; la matriz y la fixture canónica pasaron 6/6 en `fa52b9c`, con las brechas enumeradas allí.
+- [x] Los vectores aplicables a cada plataforma pasan en CI Ubuntu/macOS/Windows × Node 22/24 (6/6 en `78f2018`). El device node se verifica con `lstat` simulado y los nombres con bytes no UTF-8 solo se prueban en Linux; ambas limitaciones están documentadas en §4.3.
 - [x] Los tests de `readCapped` registran cada `open`, verifican que quede bajo su `tmpdir` y confirman que un symlink no abre su destino.
-- [x] `InventoryResult` byte-idéntico para el fixture canónico en macOS, Linux y Windows; CI pasó 6/6 en `fa52b9c`.
+- [x] `InventoryResult` byte-idéntico para el fixture canónico en macOS, Linux y Windows; CI pasó 6/6 en `78f2018`.
 - [x] 5 000 archivos en < 1.5 s; 500 en < 400 ms (benchmark local y gate CI Ubuntu/Node 24).
 - [x] Cobertura ≥ 90 % en las cuatro métricas: inventario 98.31/95.09/96.42/99.38 %, Unicode 97.52/94.38/100/100 % y digest 100 %; gate `pnpm test:coverage`.
 - [x] El inventario limita cada artefacto a 1 000 runs Unicode (regresión con 1 001 invisibles en `inventory.test.ts`).
