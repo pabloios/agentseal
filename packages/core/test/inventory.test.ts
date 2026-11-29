@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
-import { mkdir, symlink } from 'node:fs/promises';
+import { createServer } from 'node:net';
+import { chmod, mkdir, symlink, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
@@ -182,6 +183,63 @@ describe('discover — path safety', () => {
 
     expect(result.files).toHaveLength(0);
     expect(result.skipped).toContainEqual({ path: 'CLAUDE.md', reason: 'unreadable' });
+  });
+
+  it.skipIf(process.platform === 'win32')('skips Unix socket entries as unreadable', async () => {
+    const root = await setup();
+    const socketPath = join(root, 'agent.sock');
+    const server = createServer();
+    await new Promise<void>((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(socketPath, resolve);
+    });
+
+    try {
+      const result = await walk(root);
+
+      expect(result.files).toHaveLength(0);
+      expect(result.skipped).toContainEqual({ path: 'agent.sock', reason: 'unreadable' });
+    } finally {
+      await new Promise<void>((resolve, reject) => {
+        server.close((error) => (error === undefined ? resolve() : reject(error)));
+      });
+    }
+  });
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'reports unreadable directories without aborting traversal',
+    async () => {
+      const root = await setup();
+      const blocked = join(root, 'blocked');
+      await mkdir(blocked);
+      await chmod(blocked, 0);
+
+      try {
+        const result = await walk(root);
+
+        expect(result.skipped).toContainEqual({ path: 'blocked', reason: 'unreadable' });
+        expect(result.truncated).toBe(false);
+      } finally {
+        await chmod(blocked, 0o700);
+      }
+    },
+  );
+
+  it.skipIf(process.platform !== 'linux')('skips filenames that are not valid UTF-8', async () => {
+    const root = await setup();
+    const rawPath = Buffer.concat([Buffer.from(`${root}/`), Buffer.from([0xff])]);
+    await writeFile(rawPath, 'content');
+
+    try {
+      const result = await walk(root);
+
+      expect(result.files).toHaveLength(0);
+      expect(result.skipped).toEqual(
+        expect.arrayContaining([expect.objectContaining({ reason: 'unreadable' })]),
+      );
+    } finally {
+      await unlink(rawPath);
+    }
   });
 
   it('survives a symlink loop', async () => {

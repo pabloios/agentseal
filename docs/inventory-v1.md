@@ -154,6 +154,10 @@ Cuando `O_NOFOLLOW` está disponible, se usa en la apertura. Si no está disponi
 | Symlink relativo dentro del root | skip `symlink-inside`, no seguirlo | `inventory.test.ts` |
 | Cadena de symlinks cuyo último destino escapa del root | omitir cada enlace sin seguir la cadena | `inventory.test.ts` |
 | Directorio symlinkeado | no recorrerlo | `inventory.test.ts` |
+| FIFO o socket dentro del árbol | skip `unreadable`, no tratarlo como archivo | `inventory.test.ts` (Unix; omitido en Windows) |
+| Dispositivo de caracteres | skip `unreadable`, sin abrirlo | `walk.test.ts` con `lstat` simulado (no crea un device node real) |
+| Directorio sin permisos de lectura | skip `unreadable`, continuar el recorrido | `inventory.test.ts` (Unix y usuario no root) |
+| Nombre con bytes que no son UTF-8 | skip `unreadable` al no poder resolver la ruta decodificada | `inventory.test.ts` (Linux; el filesystem de macOS rechaza crearlo y Windows no admite bytes crudos de nombre) |
 | Bucle de symlink | terminar sin recorrerlo | `inventory.test.ts` |
 | Profundidad por encima del límite configurado | skip `depth` | `inventory.test.ts` |
 | Más archivos que `maxFiles` | `truncated: true` | `inventory.test.ts` |
@@ -164,7 +168,7 @@ Cuando `O_NOFOLLOW` está disponible, se usa en la apertura. Si no está disponi
 | Raíz filesystem, inexistente o archivo | rechazar como error de uso | `inventory.test.ts` |
 | NUL y UNC en la raíz | rechazar como error de uso | `inventory.test.ts` |
 
-No están cubiertos todavía: FIFO/dispositivo, directorios inaccesibles, nombres no UTF-8 y ejecución de la matriz multiplataforma. No se debe afirmar que esos vectores pasan tests hasta añadirlos.
+No están cubiertos todavía: device nodes reales (la prueba simula `lstat`) y ejecución de la matriz multiplataforma tras estos cambios. El test de nombres no UTF-8 solo se ejecuta en Linux. No se debe afirmar que esos vectores pasan tests hasta añadirlos.
 
 ---
 
@@ -284,7 +288,7 @@ Ni siquiera para "resolver imports" de un script de hook. El AST (Hito 3) analiz
 | Unicode | Cf, bidi, tag, variation selectors, control, homoglyphs, posiciones y límites representativos | Matriz completa de posiciones y fuzz |
 | Determinismo | Dos ejecuciones sobre el mismo árbol producen resultado idéntico | Prueba de propiedad a muchas ejecuciones |
 | Cross-platform | `.github/workflows/ci.yml` ejecuta Ubuntu/macOS/Windows en Node 22/24 | Confirmar que la matriz completa pasa con los cambios actuales |
-| Rendimiento | No hay benchmark automatizado todavía | 5 000 archivos < 1.5 s; 500 en < 400 ms |
+| Rendimiento | Tras `pnpm build`, `pnpm benchmark:inventory` mide la mediana de 3 recorridos | 5 000 archivos < 1.5 s; 500 en < 400 ms; CI Ubuntu/Node 24 |
 | Fuzz | No hay fuzzing automatizado todavía | Árboles aleatorios con nombres hostiles |
 
 Los fixtures de rutas se generan en tiempo de test en directorios temporales; no se versionan symlinks de prueba.

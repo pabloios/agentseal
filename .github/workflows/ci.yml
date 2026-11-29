@@ -41,5 +41,9 @@ jobs:
       - name: Build
         run: pnpm build
 
+      - name: Inventory performance budget
+        if: matrix.os == 'ubuntu-latest' && matrix.node == 24
+        run: pnpm benchmark:inventory
+
       - name: Smoke test the CLI
         run: node packages/cli/dist/main.js --version
