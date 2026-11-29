@@ -313,6 +313,23 @@ describe('discover — path safety', () => {
 });
 
 describe('discover — content facts', () => {
+  it('keeps an empty UTF-8 artifact as empty text', async () => {
+    const root = await setup();
+    await put(root, 'CLAUDE.md', '');
+
+    const result = await discover({ root });
+
+    expect(result.artifacts[0]).toMatchObject({
+      path: 'CLAUDE.md',
+      encoding: 'utf-8',
+      size: 0,
+      bom: false,
+      lineEndings: 'none',
+    });
+    expect(result.texts.get('CLAUDE.md')).toBe('');
+    expect(result.unicode[0]?.report.runs).toEqual([]);
+  });
+
   it('records raw and normalized digests that differ only by line endings', async () => {
     const root = await setup();
     await put(root, 'CLAUDE.md', 'a\r\nb\r\n');

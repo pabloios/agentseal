@@ -29,6 +29,39 @@ describe('decode', () => {
     expect(result.text).toBe('hi');
   });
 
+  it('decodes utf-16be with BOM', () => {
+    const bytes = new Uint8Array([0xfe, 0xff, 0x00, 0x68, 0x00, 0x69]);
+
+    expect(decode(bytes)).toEqual({
+      encoding: 'utf-16be',
+      bom: true,
+      text: 'hi',
+      lineEndings: 'none',
+    });
+  });
+
+  it('decodes an empty file as empty utf-8 text', () => {
+    expect(decode(new Uint8Array())).toEqual({
+      encoding: 'utf-8',
+      bom: false,
+      text: '',
+      lineEndings: 'none',
+    });
+  });
+
+  it.each([
+    { encoding: 'utf-8', bytes: new Uint8Array([0xef, 0xbb, 0xbf]) },
+    { encoding: 'utf-16le', bytes: new Uint8Array([0xff, 0xfe]) },
+    { encoding: 'utf-16be', bytes: new Uint8Array([0xfe, 0xff]) },
+  ])('strips a $encoding BOM when the file has no text', ({ encoding, bytes }) => {
+    expect(decode(bytes)).toEqual({
+      encoding,
+      bom: true,
+      text: '',
+      lineEndings: 'none',
+    });
+  });
+
   it('never guesses a legacy encoding', () => {
     const latin1 = new Uint8Array([0x63, 0x61, 0x66, 0xe9]);
     const result = decode(latin1);

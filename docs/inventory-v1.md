@@ -186,6 +186,7 @@ Orden de decisión, sin adivinar nunca:
 - **`latin-1` no se intenta.** Adivinar produce mojibake y falsos positivos en reglas de `content`.
 - `binary` ⇒ `content: null`. Las reglas con `requires: [content]` se saltan con `CONTEXT_UNAVAILABLE`; nunca se evalúan sobre basura.
 - UTF-16 se decodifica (los archivos de configuración en Windows a veces lo son) y se marca `encoding` para que el reporte lo muestre.
+- Un archivo vacío es texto UTF-8 vacío; un archivo que solo contiene un BOM conserva `encoding` y `bom=true`, con texto vacío.
 - `lineEndings`: `lf` | `crlf` | `mixed` | `none`, calculado sobre los bytes crudos.
 - Un archivo `binary` **no se omite**: se hashea, se incluye en el lockfile y puede disparar `AS-XA-005` (informativo). Un binario donde debería haber instrucciones es sospechoso por sí mismo.
 
@@ -284,7 +285,7 @@ Ni siquiera para "resolver imports" de un script de hook. El AST (Hito 3) analiz
 | Bloque | Cobertura actual | Pendiente |
 |---|---|---|
 | Rutas | Casos listados como cubiertos en §4.3; fixtures generados en `tmp` | Vectores restantes y CI multiplataforma |
-| Codificación | UTF-8, BOM UTF-8, UTF-16LE, bytes inválidos/legacy tratados como binary, finales de línea | UTF-16BE, vacío y solo-BOM |
+| Codificación | UTF-8, BOM UTF-8, UTF-16LE/BE, archivo vacío, solo-BOM en UTF-8/LE/BE, bytes inválidos/legacy como binary, finales de línea | — |
 | Unicode | Cf, bidi, tag, variation selectors, control, homoglyphs; límite de 1000 runs y heap retenido máximo de 2 743 784 bytes para 1000 invisibles | Matriz completa de posiciones, pico transitorio y fuzz |
 | Determinismo | Dos ejecuciones sobre el mismo árbol producen resultado idéntico | Prueba de propiedad a muchas ejecuciones |
 | Cross-platform | Fixture canónica estable en CI Ubuntu/macOS/Windows, Node 22/24 (6/6 en `fa52b9c`) | — |
