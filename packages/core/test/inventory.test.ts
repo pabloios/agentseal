@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { mkdir, symlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -9,6 +10,7 @@ import {
   type InventoryResult,
   UsageError,
 } from '../src/index.js';
+import { walk } from '../src/inventory/walk.js';
 import { put, tempProject, type TempProject } from './helpers.js';
 
 let project: TempProject | undefined;
@@ -169,6 +171,17 @@ describe('discover — path safety', () => {
     const result = await discover({ root });
 
     expect(paths(result)).toHaveLength(0);
+  });
+
+  it.skipIf(process.platform === 'win32')('skips FIFO entries without treating them as files', async () => {
+    const root = await setup();
+    const fifoPath = join(root, 'CLAUDE.md');
+    execFileSync('mkfifo', [fifoPath]);
+
+    const result = await walk(root);
+
+    expect(result.files).toHaveLength(0);
+    expect(result.skipped).toContainEqual({ path: 'CLAUDE.md', reason: 'unreadable' });
   });
 
   it('survives a symlink loop', async () => {
