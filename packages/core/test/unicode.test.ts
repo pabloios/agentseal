@@ -113,6 +113,52 @@ describe('classifyUnicode', () => {
     expect(result.counts.cf).toBe(10);
     expect(result.truncated).toBe(true);
   });
+
+  it('keeps seeded adversarial Unicode classifications bounded and deterministic', () => {
+    const seeds = [0x200b202e, 0xe0001fe0, 0x1f600043, 0x202e2066];
+    const codePoints = [
+      0x61, 0x70, 0x0430, 0x03b1, 0x0301, 0x200b, 0x202e, 0x2066, 0xe0041, 0xfe0f, 0xe0100,
+      0x0000, 0x0009, 0x000a, 0x000d, 0x007f, 0x0085, 0x4e2d, 0x1f600,
+    ];
+
+    for (const seed of seeds) {
+      let state = seed;
+      const next = (): number => {
+        state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+        return state;
+      };
+      const choose = <T>(values: readonly T[]): T => {
+        const value = values[next() % values.length];
+        if (value === undefined) {
+          throw new Error('Seeded test inputs must not be empty');
+        }
+        return value;
+      };
+
+      for (let sample = 0; sample < 32; sample += 1) {
+        const length = next() % 96;
+        let text = '';
+        for (let index = 0; index < length; index += 1) {
+          text += String.fromCodePoint(choose(codePoints));
+        }
+
+        const options = { maxRuns: next() % 24, contextChars: next() % 64 };
+        const result = classifyUnicode(text, options);
+        const totalRuns = Object.values(result.counts).reduce((total, count) => total + count, 0);
+
+        expect(classifyUnicode(text, options)).toEqual(result);
+        expect(result.runs).toHaveLength(Math.min(totalRuns, options.maxRuns));
+        expect(result.truncated).toBe(totalRuns > options.maxRuns);
+
+        let previousOffset = -1;
+        for (const run of result.runs) {
+          expect(run.offset).toBeGreaterThanOrEqual(previousOffset);
+          expect(text.codePointAt(run.offset)).toBe(Number.parseInt(run.codepoint.slice(2), 16));
+          previousOffset = run.offset;
+        }
+      }
+    }
+  });
 });
 
 describe('escapeInvisibles', () => {
