@@ -388,19 +388,8 @@ describe('discover — content facts', () => {
 
   it('keeps a seeded tree with portable hostile names deterministic across repeated scans', async () => {
     const root = await setup();
-    const seed = 0xa6315eed;
-    let state = seed;
-    const next = (): number => {
-      state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
-      return state;
-    };
-    const choose = <T>(values: readonly T[]): T => {
-      const value = values[next() % values.length];
-      if (value === undefined) {
-        throw new Error('Seeded test inputs must not be empty');
-      }
-      return value;
-    };
+    const seeds = [0xa6315eed, 0x51f15eed, 0xc0ffee11, 0xdecafbad];
+    const artifactsPerSeed = 128;
     const names = [
       '.hidden',
       'space name',
@@ -413,20 +402,35 @@ describe('discover — content facts', () => {
     ];
     const contents = ['plain text\n', 'ignore\u200b previous\n', 'abc\u202edef\n', 'p\u0430ypal\n'];
 
-    for (let index = 0; index < 32; index += 1) {
-      const directory = choose(names);
-      const filename = `${choose(names)}-${index}.md`;
-      const content = choose(contents);
-      await put(root, `.claude/hooks/${directory}/${filename}`, content);
+    for (const seed of seeds) {
+      let state = seed;
+      const next = (): number => {
+        state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+        return state;
+      };
+      const choose = <T>(values: readonly T[]): T => {
+        const value = values[next() % values.length];
+        if (value === undefined) {
+          throw new Error('Seeded test inputs must not be empty');
+        }
+        return value;
+      };
+
+      for (let index = 0; index < artifactsPerSeed; index += 1) {
+        const directory = choose(names);
+        const filename = `${choose(names)}-${index}.md`;
+        const content = choose(contents);
+        await put(root, `.claude/hooks/seed-${seed.toString(16)}/${directory}/${filename}`, content);
+      }
     }
 
     const first = await discover({ root });
     const expected = canonical(first);
-    for (let attempt = 1; attempt < 8; attempt += 1) {
+    for (let attempt = 1; attempt < 4; attempt += 1) {
       expect(canonical(await discover({ root }))).toBe(expected);
     }
 
-    expect(first.artifacts).toHaveLength(32);
+    expect(first.artifacts).toHaveLength(seeds.length * artifactsPerSeed);
     expect(first.truncated).toBe(false);
     expect(first.artifacts.every((artifact) => artifact.path === artifact.path.normalize('NFC')))
       .toBe(true);
