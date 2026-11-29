@@ -386,6 +386,55 @@ describe('discover — content facts', () => {
     expect(JSON.stringify({ ...first, root: '' })).toBe(JSON.stringify({ ...second, root: '' }));
   });
 
+  it('keeps a seeded tree with portable hostile names deterministic across repeated scans', async () => {
+    const root = await setup();
+    const seed = 0xa6315eed;
+    let state = seed;
+    const next = (): number => {
+      state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+      return state;
+    };
+    const choose = <T>(values: readonly T[]): T => {
+      const value = values[next() % values.length];
+      if (value === undefined) {
+        throw new Error('Seeded test inputs must not be empty');
+      }
+      return value;
+    };
+    const names = [
+      '.hidden',
+      'space name',
+      'café',
+      'emoji-😀',
+      'mixed-раypal',
+      'bracket-[x]',
+      'double..dots',
+      'percent%name',
+    ];
+    const contents = ['plain text\n', 'ignore\u200b previous\n', 'abc\u202edef\n', 'p\u0430ypal\n'];
+
+    for (let index = 0; index < 32; index += 1) {
+      const directory = choose(names);
+      const filename = `${choose(names)}-${index}.md`;
+      const content = choose(contents);
+      await put(root, `.claude/hooks/${directory}/${filename}`, content);
+    }
+
+    const first = await discover({ root });
+    const expected = canonical(first);
+    for (let attempt = 1; attempt < 8; attempt += 1) {
+      expect(canonical(await discover({ root }))).toBe(expected);
+    }
+
+    expect(first.artifacts).toHaveLength(32);
+    expect(first.truncated).toBe(false);
+    expect(first.artifacts.every((artifact) => artifact.path === artifact.path.normalize('NFC')))
+      .toBe(true);
+    expect(paths(first)).toEqual(
+      [...paths(first)].sort((a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b))),
+    );
+  });
+
   it('matches the canonical inventory contract for a cross-platform fixture', async () => {
     const root = await setup();
     const content = '# stable\n';
