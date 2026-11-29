@@ -328,7 +328,7 @@ Cada hito termina en un release publicable con demo reproducible. La columna **H
 
 **Tareas**
 
-- [ ] T1.1 `inventory`: resolución de raíz con `realpath`, no seguir symlinks (incluidos los que escapan del root), límites (5 000 archivos, 1 MiB/archivo, profundidad 12). Los symlinks y archivos sobredimensionados se omiten y se reportan en JSON y consola, sin convertir un skip seguro en error de entorno. **Algoritmo, manifiesto y cobertura real documentados en `docs/inventory-v1.md`; queda pendiente validar los vectores en CI multiplataforma.**
+- [ ] T1.1 `inventory`: resolución de raíz con `realpath`, no seguir symlinks (incluidos los que escapan del root), límites (5 000 archivos, 1 MiB/archivo, profundidad 12). Los symlinks y archivos sobredimensionados se omiten y se reportan en JSON y consola, sin convertir un skip seguro en error de entorno. **Algoritmo y cobertura documentados en `docs/inventory-v1.md`; la matriz CI pasó 6/6 en `c1a1e08`. Se añadió una fixture canónica multiplataforma, pendiente de ejecutar en CI.**
 - [x] T1.2 `inventory`: 11+ superficies — `CLAUDE.md`, `CLAUDE.local.md`, `.claude/settings.json`, `.claude/settings.local.json`, `.claude/hooks/**`, `SKILL.md` (incluye `**/skills/*/SKILL.md`), `AGENTS.md`, `.cursorrules`, `.cursor/rules/**/*.mdc`, `.github/copilot-instructions.md`, `.gemini/settings.json`, `.mcp.json`, `agentseal.config.json`.
 - [x] T1.3 `unicode`: clasificación por categorías — Cf (invisibles/bidi), tag chars (U+E0000–E007F), variación selectora, homoglyphs confundibles y controles. Reporta offset + codepoint + categoría. **Nunca reescribe el archivo.**
 - [x] T1.4 `digest`: SHA-256 sobre bytes crudos; `digestNormalized` solo como campo de diagnóstico; detección de CRLF/BOM/no-UTF8 reportada, no corregida.

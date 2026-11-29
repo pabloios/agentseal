@@ -12,7 +12,7 @@ import {
   UsageError,
 } from '../src/index.js';
 import { walk } from '../src/inventory/walk.js';
-import { put, tempProject, type TempProject } from './helpers.js';
+import { canonical, put, tempProject, type TempProject } from './helpers.js';
 
 let project: TempProject | undefined;
 
@@ -329,6 +329,58 @@ describe('discover — content facts', () => {
     const second = await discover({ root });
 
     expect(JSON.stringify({ ...first, root: '' })).toBe(JSON.stringify({ ...second, root: '' }));
+  });
+
+  it('matches the canonical inventory contract for a cross-platform fixture', async () => {
+    const root = await setup();
+    const content = '# stable\n';
+    const digest = sha256Text(content);
+    await put(root, 'CLAUDE.md', content);
+
+    const result = await discover({ root });
+
+    expect(canonical(result)).toBe(
+      JSON.stringify(
+        {
+          artifacts: [
+            {
+              path: 'CLAUDE.md',
+              kind: 'context',
+              provider: 'claude-code',
+              digest: { algorithm: 'sha256', value: digest },
+              digestNormalized: { algorithm: 'sha256', value: digest },
+              size: Buffer.byteLength(content),
+              mode: '100644',
+              encoding: 'utf-8',
+              lineEndings: 'lf',
+              bom: false,
+              symlink: null,
+            },
+          ],
+          skipped: [],
+          notes: [],
+          unicode: [
+            {
+              path: 'CLAUDE.md',
+              report: {
+                sha256: digest,
+                encoding: 'utf-8',
+                bom: false,
+                lineEndings: 'lf',
+                counts: { cf: 0, tag: 0, vs: 0, homoglyph: 0, control: 0 },
+                runs: [],
+                truncated: false,
+              },
+            },
+          ],
+          absolutePaths: {},
+          texts: {},
+          truncated: false,
+        },
+        null,
+        2,
+      ),
+    );
   });
 });
 

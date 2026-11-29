@@ -168,7 +168,7 @@ Cuando `O_NOFOLLOW` está disponible, se usa en la apertura. Si no está disponi
 | Raíz filesystem, inexistente o archivo | rechazar como error de uso | `inventory.test.ts` |
 | NUL y UNC en la raíz | rechazar como error de uso | `inventory.test.ts` |
 
-No están cubiertos todavía: device nodes reales (la prueba simula `lstat`) y ejecución de la matriz multiplataforma tras estos cambios. El test de nombres no UTF-8 solo se ejecuta en Linux. No se debe afirmar que esos vectores pasan tests hasta añadirlos.
+No está cubierto todavía: device nodes reales (la prueba simula `lstat`). La matriz CI pasó 6/6 en `c1a1e08`; se añadió una fixture canónica compartida por la matriz y falta confirmar su ejecución remota. El test de nombres no UTF-8 solo se ejecuta en Linux.
 
 ---
 
@@ -287,7 +287,7 @@ Ni siquiera para "resolver imports" de un script de hook. El AST (Hito 3) analiz
 | Codificación | UTF-8, BOM UTF-8, UTF-16LE, bytes inválidos/legacy tratados como binary, finales de línea | UTF-16BE, vacío y solo-BOM |
 | Unicode | Cf, bidi, tag, variation selectors, control, homoglyphs, posiciones y límites representativos | Matriz completa de posiciones y fuzz |
 | Determinismo | Dos ejecuciones sobre el mismo árbol producen resultado idéntico | Prueba de propiedad a muchas ejecuciones |
-| Cross-platform | `.github/workflows/ci.yml` ejecuta Ubuntu/macOS/Windows en Node 22/24 | Confirmar que la matriz completa pasa con los cambios actuales |
+| Cross-platform | Fixture canónica estable en CI Ubuntu/macOS/Windows, Node 22/24 | Confirmar la nueva fixture en la próxima ejecución de CI |
 | Rendimiento | Tras `pnpm build`, `pnpm benchmark:inventory` mide la mediana de 3 recorridos | 5 000 archivos < 1.5 s; 500 en < 400 ms; CI Ubuntu/Node 24 |
 | Fuzz | No hay fuzzing automatizado todavía | Árboles aleatorios con nombres hostiles |
 
@@ -297,7 +297,7 @@ Los fixtures de rutas se generan en tiempo de test en directorios temporales; no
 
 ## 12. Criterios de aceptación (Hito 1)
 
-- [ ] Los vectores implementados de §4.3 pasan en macOS, Linux y Windows; las brechas restantes están enumeradas allí.
+- [ ] Los vectores implementados de §4.3 pasan en macOS, Linux y Windows; la matriz pasó en `c1a1e08`, y la nueva fixture canónica espera validación en CI.
 - [ ] Ningún test abre un archivo fuera de su `tmpdir` (verificado con un contador de `open` instrumentado).
 - [ ] `InventoryResult` byte-idéntico entre macOS, Linux y Windows para el mismo fixture (JSON canónico).
 - [ ] 5 000 archivos en < 1.5 s; 500 en < 400 ms.
