@@ -114,7 +114,7 @@ describe('classifyUnicode', () => {
     expect(result.truncated).toBe(true);
   });
 
-  it('keeps seeded adversarial Unicode classifications bounded and deterministic', () => {
+  it('keeps seeded adversarial and full-range Unicode classifications bounded and deterministic', () => {
     const seeds = [0x200b202e, 0xe0001fe0, 0x1f600043, 0x202e2066];
     const codePoints = [
       0x61, 0x70, 0x0430, 0x03b1, 0x0301, 0x200b, 0x202e, 0x2066, 0xe0041, 0xfe0f, 0xe0100,
@@ -134,12 +134,17 @@ describe('classifyUnicode', () => {
         }
         return value;
       };
+      const randomScalar = (): number => {
+        const codePoint = next() % 0x110000;
+        return codePoint >= 0xd800 && codePoint <= 0xdfff ? codePoint + 0x800 : codePoint;
+      };
 
       for (let sample = 0; sample < 32; sample += 1) {
         const length = next() % 96;
         let text = '';
         for (let index = 0; index < length; index += 1) {
-          text += String.fromCodePoint(choose(codePoints));
+          const codePoint = next() % 4 === 0 ? choose(codePoints) : randomScalar();
+          text += String.fromCodePoint(codePoint);
         }
 
         const options = { maxRuns: next() % 24, contextChars: next() % 64 };
