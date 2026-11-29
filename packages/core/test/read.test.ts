@@ -10,6 +10,8 @@ const growOnRead = vi.hoisted(() => ({
   appended: undefined as string | undefined,
 }));
 
+const openedPaths = vi.hoisted(() => [] as string[]);
+
 vi.mock('node:fs', async () => {
   const actual = await vi.importActual<typeof import('node:fs')>('node:fs');
   return {
@@ -24,6 +26,7 @@ vi.mock('node:fs/promises', async () => {
     ...actual,
     open: async (path: string, flags: number) => {
       const openedPath = path === redirectedOpen.from ? redirectedOpen.to ?? path : path;
+      openedPaths.push(openedPath);
       const handle = await actual.open(
         openedPath,
         path === growOnRead.path ? flags | constants.O_RDWR : flags,
@@ -51,24 +54,27 @@ vi.mock('node:fs/promises', async () => {
 import { constants } from 'node:fs';
 import { mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative, sep } from 'node:path';
 import { readCapped } from '../src/io/read.js';
 
 let root = '';
-let outsideRoot = '';
 
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), 'agentseal-read-'));
-  outsideRoot = await mkdtemp(join(tmpdir(), 'agentseal-outside-'));
 });
 
 afterEach(async () => {
+  const pathsOutsideRoot = openedPaths.filter((path) => {
+    const relativePath = relative(root, path);
+    return relativePath === '..' || relativePath.startsWith(`..${sep}`);
+  });
+  openedPaths.length = 0;
   redirectedOpen.from = undefined;
   redirectedOpen.to = undefined;
   growOnRead.path = undefined;
   growOnRead.appended = undefined;
   await rm(root, { recursive: true, force: true });
-  await rm(outsideRoot, { recursive: true, force: true });
+  expect(pathsOutsideRoot).toEqual([]);
 });
 
 describe('readCapped without O_NOFOLLOW', () => {
@@ -92,15 +98,16 @@ describe('readCapped without O_NOFOLLOW', () => {
       ok: false,
       reason: 'symlink',
     });
+    expect(openedPaths).toEqual([]);
   });
 
   it('rejects a descriptor that does not match the lstat result', async () => {
     const path = join(root, 'inside.txt');
-    const outside = join(outsideRoot, 'sensitive.txt');
+    const redirected = join(root, 'redirected.txt');
     await writeFile(path, 'safe');
-    await writeFile(outside, 'away');
+    await writeFile(redirected, 'away');
     redirectedOpen.from = path;
-    redirectedOpen.to = outside;
+    redirectedOpen.to = redirected;
 
     await expect(readCapped(path, 100)).resolves.toEqual({
       ok: false,

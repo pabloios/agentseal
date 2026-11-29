@@ -319,6 +319,18 @@ describe('discover — content facts', () => {
     expect(result.unicode[0]?.report.runs[0]?.codepoint).toBe('U+200B');
   });
 
+  it('caps the default Unicode report at 1000 runs per artifact', async () => {
+    const root = await setup();
+    await put(root, 'CLAUDE.md', '\u200b'.repeat(1001));
+
+    const result = await discover({ root });
+    const report = result.unicode[0]?.report;
+
+    expect(report?.counts.cf).toBe(1001);
+    expect(report?.runs).toHaveLength(1000);
+    expect(report?.truncated).toBe(true);
+  });
+
   it('is deterministic across runs', async () => {
     const root = await setup();
     await put(root, 'CLAUDE.md', 'a');

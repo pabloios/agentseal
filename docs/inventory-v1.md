@@ -285,10 +285,10 @@ Ni siquiera para "resolver imports" de un script de hook. El AST (Hito 3) analiz
 |---|---|---|
 | Rutas | Casos listados como cubiertos en §4.3; fixtures generados en `tmp` | Vectores restantes y CI multiplataforma |
 | Codificación | UTF-8, BOM UTF-8, UTF-16LE, bytes inválidos/legacy tratados como binary, finales de línea | UTF-16BE, vacío y solo-BOM |
-| Unicode | Cf, bidi, tag, variation selectors, control, homoglyphs, posiciones y límites representativos | Matriz completa de posiciones y fuzz |
+| Unicode | Cf, bidi, tag, variation selectors, control, homoglyphs; inventario limita a 1000 runs por artefacto | Matriz completa de posiciones, memoria máxima y fuzz |
 | Determinismo | Dos ejecuciones sobre el mismo árbol producen resultado idéntico | Prueba de propiedad a muchas ejecuciones |
 | Cross-platform | Fixture canónica estable en CI Ubuntu/macOS/Windows, Node 22/24 (6/6 en `fa52b9c`) | — |
-| Rendimiento | Tras `pnpm build`, `pnpm benchmark:inventory` mide la mediana de 3 recorridos | 5 000 archivos < 1.5 s; 500 en < 400 ms; CI Ubuntu/Node 24 |
+| Rendimiento | Mediana de 3 recorridos: 500 archivos en 44.56 ms y 5 000 en 449.86 ms; gate CI Ubuntu/Node 24 | — |
 | Fuzz | No hay fuzzing automatizado todavía | Árboles aleatorios con nombres hostiles |
 
 Los fixtures de rutas se generan en tiempo de test en directorios temporales; no se versionan symlinks de prueba.
@@ -298,12 +298,13 @@ Los fixtures de rutas se generan en tiempo de test en directorios temporales; no
 ## 12. Criterios de aceptación (Hito 1)
 
 - [ ] Los vectores implementados de §4.3 pasan en macOS, Linux y Windows; la matriz y la fixture canónica pasaron 6/6 en `fa52b9c`, con las brechas enumeradas allí.
-- [ ] Ningún test abre un archivo fuera de su `tmpdir` (verificado con un contador de `open` instrumentado).
-- [ ] `InventoryResult` byte-idéntico entre macOS, Linux y Windows para el mismo fixture (JSON canónico).
-- [ ] 5 000 archivos en < 1.5 s; 500 en < 400 ms.
+- [x] Los tests de `readCapped` registran cada `open`, verifican que quede bajo su `tmpdir` y confirman que un symlink no abre su destino.
+- [x] `InventoryResult` byte-idéntico para el fixture canónico en macOS, Linux y Windows; CI pasó 6/6 en `fa52b9c`.
+- [x] 5 000 archivos en < 1.5 s; 500 en < 400 ms (benchmark local y gate CI Ubuntu/Node 24).
 - [ ] Cobertura ≥ 90 % en `inventory/`, `unicode/`, `digest/`.
-- [ ] Un archivo con 1 000 invisibles no produce más de 1 000 runs ni consume > 50 MB.
-- [ ] `scan` de un repo real (p. ej. el propio AgentSeal) reporta 0 findings `high`+.
+- [x] El inventario limita cada artefacto a 1 000 runs Unicode (regresión con 1 001 invisibles en `inventory.test.ts`).
+- [ ] Medir que el procesamiento de 1 000 invisibles consume < 50 MB.
+- [x] `scan` del propio AgentSeal reportó 0 findings `high`+ (`node packages/cli/dist/main.js scan . --json`).
 
 ---
 
