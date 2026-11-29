@@ -14,6 +14,18 @@ describe('classifyUnicode', () => {
     expect(run?.offset).toBe(2);
   });
 
+  it.each([
+    { label: 'at the start', text: '\u200b', offset: 0, line: 1, column: 1 },
+    { label: 'after BMP characters', text: 'ab\u200b', offset: 2, line: 1, column: 3 },
+    { label: 'after an astral character', text: '😀\u200b', offset: 2, line: 1, column: 2 },
+    { label: 'after CRLF', text: 'a\r\nb\u200b', offset: 4, line: 2, column: 2 },
+    { label: 'at the start of a third line', text: 'a\nb\n\u200b', offset: 4, line: 3, column: 1 },
+  ])('reports exact positions for a format character $label', ({ text, offset, line, column }) => {
+    const run = classifyUnicode(text).runs[0];
+
+    expect(run).toMatchObject({ offset, line, column });
+  });
+
   it('escapes invisibles inside the context so facts cannot re-poison', () => {
     const result = classifyUnicode('ignore\u200b all', { contextChars: 20 });
     expect(result.runs[0]?.context).toContain('\\u{200B}');
@@ -65,6 +77,13 @@ describe('classifyUnicode', () => {
     const run = result.runs.find((candidate) => candidate.kind === 'homoglyph');
 
     expect(run).toMatchObject({ line: 2, column: 2, offset: 4 });
+  });
+
+  it('tracks a mixed-script character after an astral character and CRLF', () => {
+    const result = classifyUnicode('😀\r\np\u0430ypal');
+    const run = result.runs.find((candidate) => candidate.kind === 'homoglyph');
+
+    expect(run).toMatchObject({ line: 2, column: 2, offset: 5 });
   });
 
   it('marks truncated homoglyph runs while retaining their full count', () => {

@@ -286,7 +286,7 @@ Ni siquiera para "resolver imports" de un script de hook. El AST (Hito 3) analiz
 |---|---|---|
 | Rutas | Casos listados como cubiertos en §4.3; fixtures generados en `tmp` | Vectores restantes y CI multiplataforma |
 | Codificación | UTF-8, BOM UTF-8, UTF-16LE/BE, archivo vacío, solo-BOM en UTF-8/LE/BE, bytes inválidos/legacy como binary, finales de línea | — |
-| Unicode | Cf, bidi, tag, variation selectors, control, homoglyphs; límite de 1000 runs y heap retenido máximo de 2 743 784 bytes para 1000 invisibles | Matriz completa de posiciones, pico transitorio y fuzz |
+| Unicode | Cf, bidi, tag, variation selectors, control, homoglyphs; matriz de posiciones al inicio, tras BMP/astrales y saltos LF/CRLF; límite de 1000 runs y heap retenido máximo de 2 743 784 bytes para 1000 invisibles | Pico transitorio y fuzz |
 | Determinismo | Dos ejecuciones sobre el mismo árbol producen resultado idéntico | Prueba de propiedad a muchas ejecuciones |
 | Cross-platform | Fixture canónica estable en CI Ubuntu/macOS/Windows, Node 22/24 (6/6 en `fa52b9c`) | — |
 | Rendimiento | Mediana de 3 recorridos: 500 archivos en 44.56 ms y 5 000 en 449.86 ms; gate CI Ubuntu/Node 24 | — |
