@@ -9,6 +9,7 @@ import {
   factsFor,
   loadBuiltinRules,
   loadRulesFromDir,
+  mergeRulePacks,
   RuleError,
   type CompiledRule,
 } from '../src/index.js';
@@ -234,6 +235,13 @@ remediation: Esto no deberia cargar nunca.
       'b.yaml': toYaml(baseRule()),
     });
     await expect(loadRulesFromDir(dir)).rejects.toThrow(/duplicate rule id/);
+  });
+
+  it('rejects duplicate rule ids when merging packs', async () => {
+    const first = await loadRulesFromDir(await rulesDir({ 'first.yaml': toYaml(baseRule()) }));
+    const second = await loadRulesFromDir(await rulesDir({ 'second.yaml': toYaml(baseRule()) }));
+
+    expect(() => mergeRulePacks([first, second])).toThrow(/duplicate rule id/);
   });
 
   it('rejects an empty directory and invalid YAML', async () => {
