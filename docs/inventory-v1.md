@@ -289,6 +289,7 @@ Ni siquiera para "resolver imports" de un script de hook. El AST (Hito 3) analiz
 | Determinismo | Dos ejecuciones sobre el mismo árbol producen resultado idéntico | Prueba de propiedad a muchas ejecuciones |
 | Cross-platform | Fixture canónica estable en CI Ubuntu/macOS/Windows, Node 22/24 (6/6 en `fa52b9c`) | — |
 | Rendimiento | Mediana de 3 recorridos: 500 archivos en 44.56 ms y 5 000 en 449.86 ms; gate CI Ubuntu/Node 24 | — |
+| Cobertura | `pnpm test:coverage` exige ≥ 90 % en sentencias, ramas, funciones y líneas por cada módulo objetivo; gate CI Ubuntu/Node 24 | — |
 | Fuzz | No hay fuzzing automatizado todavía | Árboles aleatorios con nombres hostiles |
 
 Los fixtures de rutas se generan en tiempo de test en directorios temporales; no se versionan symlinks de prueba.
@@ -301,7 +302,7 @@ Los fixtures de rutas se generan en tiempo de test en directorios temporales; no
 - [x] Los tests de `readCapped` registran cada `open`, verifican que quede bajo su `tmpdir` y confirman que un symlink no abre su destino.
 - [x] `InventoryResult` byte-idéntico para el fixture canónico en macOS, Linux y Windows; CI pasó 6/6 en `fa52b9c`.
 - [x] 5 000 archivos en < 1.5 s; 500 en < 400 ms (benchmark local y gate CI Ubuntu/Node 24).
-- [ ] Cobertura ≥ 90 % en `inventory/`, `unicode/`, `digest/`.
+- [x] Cobertura ≥ 90 % en las cuatro métricas: inventario 98.31/95.09/96.42/99.38 %, Unicode 97.52/94.38/100/100 % y digest 100 %; gate `pnpm test:coverage`.
 - [x] El inventario limita cada artefacto a 1 000 runs Unicode (regresión con 1 001 invisibles en `inventory.test.ts`).
 - [x] Heap retenido tras GC para 1 000 invisibles < 50 000 000 bytes: máximo local 2 743 784 bytes en 5 muestras; `pnpm benchmark:unicode-memory` añade un gate CI Ubuntu/Node 24. Mide el delta de `heapUsed` con el resultado vivo, no el pico transitorio.
 - [x] `scan` del propio AgentSeal reportó 0 findings `high`+ (`node packages/cli/dist/main.js scan . --json`).

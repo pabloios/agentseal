@@ -72,6 +72,32 @@ describe('discover — surfaces', () => {
     expect(agents[0]?.provider).toBe('shared');
   });
 
+  it('filters to selected providers while retaining shared surfaces', async () => {
+    const root = await setup();
+    await put(root, 'CLAUDE.md', 'Claude rules');
+    await put(root, '.cursorrules', 'Cursor rules');
+    await put(root, 'AGENTS.md', 'Shared rules');
+
+    const result = await discover({ root, providers: ['claude-code'] });
+
+    expect(paths(result)).toEqual(['AGENTS.md', 'CLAUDE.md']);
+    expect(result.artifacts.map((artifact) => artifact.provider)).toEqual(['shared', 'claude-code']);
+  });
+
+  it('records a note when a provider manifest and explicit includes overlap', async () => {
+    const root = await setup();
+    await put(root, '.gemini/settings.json', '{}');
+
+    const result = await discover({
+      root,
+      include: ['**/settings.json', '.gemini/settings.json'],
+    });
+
+    expect(result.notes).toEqual([
+      expect.objectContaining({ path: '.gemini/settings.json', note: 'multi-match' }),
+    ]);
+  });
+
   it('discovers the project config as a shared surface', async () => {
     const root = await setup();
     await put(root, 'agentseal.config.json', '{}');
@@ -414,6 +440,8 @@ describe('resolveRoot', () => {
   it('rejects NUL bytes and UNC paths', async () => {
     await expect(resolveRoot('/tmp/a\0b')).rejects.toBeInstanceOf(UsageError);
     await expect(resolveRoot('\\\\server\\share')).rejects.toBeInstanceOf(UsageError);
+    await expect(resolveRoot('//server/share')).rejects.toBeInstanceOf(UsageError);
+    await expect(resolveRoot('  ')).rejects.toBeInstanceOf(UsageError);
   });
 
   it('returns the real path of a valid directory', async () => {

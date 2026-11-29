@@ -33,8 +33,9 @@ describe('classifyUnicode', () => {
   });
 
   it('detects variation selectors', () => {
-    const result = classifyUnicode('a\ufe0fb');
-    expect(result.counts.vs).toBe(1);
+    const result = classifyUnicode('a\ufe0fb\u{e0100}');
+    expect(result.counts.vs).toBe(2);
+    expect(result.runs.every((run) => run.name === 'VARIATION SELECTOR')).toBe(true);
   });
 
   it('detects control characters but not tabs or newlines', () => {
@@ -43,12 +44,35 @@ describe('classifyUnicode', () => {
     expect(classifyUnicode('a\u007fb').counts.control).toBe(1);
   });
 
+  it('detects C1 controls and names unlisted format characters', () => {
+    const result = classifyUnicode('\u0085\u206a');
+
+    expect(result.counts.control).toBe(1);
+    expect(result.counts.cf).toBe(1);
+    expect(result.runs.map((run) => run.name)).toEqual(['CONTROL CHARACTER', 'U+206A']);
+  });
+
   it('flags mixed-script tokens as homoglyphs', () => {
     const result = classifyUnicode('p\u0430ypal is fine');
     expect(result.counts.homoglyph).toBe(1);
     const run = result.runs.find((r) => r.kind === 'homoglyph');
     expect(run?.codepoint).toBe('U+0430');
     expect(run?.name).toContain('MIXED SCRIPT');
+  });
+
+  it('tracks a mixed-script character after an astral character and newline', () => {
+    const result = classifyUnicode('😀\na\u0430');
+    const run = result.runs.find((candidate) => candidate.kind === 'homoglyph');
+
+    expect(run).toMatchObject({ line: 2, column: 2, offset: 4 });
+  });
+
+  it('marks truncated homoglyph runs while retaining their full count', () => {
+    const result = classifyUnicode('a\u0430 '.repeat(5), { maxRuns: 3 });
+
+    expect(result.counts.homoglyph).toBe(5);
+    expect(result.runs).toHaveLength(3);
+    expect(result.truncated).toBe(true);
   });
 
   it('does not flag legitimate single-script text', () => {
