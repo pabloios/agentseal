@@ -285,7 +285,7 @@ Ni siquiera para "resolver imports" de un script de hook. El AST (Hito 3) analiz
 |---|---|---|
 | Rutas | Casos listados como cubiertos en §4.3; fixtures generados en `tmp` | Vectores restantes y CI multiplataforma |
 | Codificación | UTF-8, BOM UTF-8, UTF-16LE, bytes inválidos/legacy tratados como binary, finales de línea | UTF-16BE, vacío y solo-BOM |
-| Unicode | Cf, bidi, tag, variation selectors, control, homoglyphs; inventario limita a 1000 runs por artefacto | Matriz completa de posiciones, memoria máxima y fuzz |
+| Unicode | Cf, bidi, tag, variation selectors, control, homoglyphs; límite de 1000 runs y heap retenido máximo de 2 743 784 bytes para 1000 invisibles | Matriz completa de posiciones, pico transitorio y fuzz |
 | Determinismo | Dos ejecuciones sobre el mismo árbol producen resultado idéntico | Prueba de propiedad a muchas ejecuciones |
 | Cross-platform | Fixture canónica estable en CI Ubuntu/macOS/Windows, Node 22/24 (6/6 en `fa52b9c`) | — |
 | Rendimiento | Mediana de 3 recorridos: 500 archivos en 44.56 ms y 5 000 en 449.86 ms; gate CI Ubuntu/Node 24 | — |
@@ -303,7 +303,7 @@ Los fixtures de rutas se generan en tiempo de test en directorios temporales; no
 - [x] 5 000 archivos en < 1.5 s; 500 en < 400 ms (benchmark local y gate CI Ubuntu/Node 24).
 - [ ] Cobertura ≥ 90 % en `inventory/`, `unicode/`, `digest/`.
 - [x] El inventario limita cada artefacto a 1 000 runs Unicode (regresión con 1 001 invisibles en `inventory.test.ts`).
-- [ ] Medir que el procesamiento de 1 000 invisibles consume < 50 MB.
+- [x] Heap retenido tras GC para 1 000 invisibles < 50 000 000 bytes: máximo local 2 743 784 bytes en 5 muestras; `pnpm benchmark:unicode-memory` añade un gate CI Ubuntu/Node 24. Mide el delta de `heapUsed` con el resultado vivo, no el pico transitorio.
 - [x] `scan` del propio AgentSeal reportó 0 findings `high`+ (`node packages/cli/dist/main.js scan . --json`).
 
 ---
