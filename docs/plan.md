@@ -359,7 +359,7 @@ Cada hito termina en un release publicable con demo reproducible. La columna **H
 
 **Tareas**
 
-- [ ] T2.1 `lock`: genera `agent-lock.json` con orden determinista, hashes crudos, modos, provider, `trust` inicial `unsigned`.
+- [x] T2.1 `lock`: `agentseal lock [root]` genera o actualiza atómicamente `agent-lock.json`, con entradas ordenadas, hashes crudos, modos, provider y `trust` inicial `unsigned`; excluye el propio lockfile del inventario.
 - [ ] T2.2 `verify`: compara hashes, detecta archivos añadidos/eliminados/modificados; mensaje con **diff exacto** (línea + contenido, con invisibles visualizados como `·U+200B·`).
 - [ ] T2.3 `diff`: diff semántico entre dos lockfiles (útil en PRs).
 - [ ] T2.4 `trust`: `agentseal trust <path>` mueve `unsigned → reviewed` con autor/fecha; `--all` bloqueado sin `--yes` explícito.
@@ -370,7 +370,7 @@ Cada hito termina en un release publicable con demo reproducible. La columna **H
 - [ ] T2.9 Documentación `docs/lockfile.md` con formato, garantías y límites (qué NO protege).
 
 **Criterios de aceptación**
-- Bit a bit reproducible: mismo repo → mismo `agent-lock.json` en macOS, Linux y Windows (test de CI que compara hashes del lockfile).
+- Semánticamente reproducible: mismo repo → mismas entradas en macOS, Linux y Windows; `generatedAt` puede variar y se excluye de la comparación determinista.
 - Un byte cambiado en un artefacto produce `1` y muestra el diff.
 - `verify` < 300 ms en 500 artefactos.
 - El hook no rompe repos sin `agent-lock.json` ni sobrescribe hooks de terceros (test).

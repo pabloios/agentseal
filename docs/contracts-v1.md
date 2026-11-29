@@ -398,10 +398,13 @@ export interface Degraded {
 export interface Lockfile {
   readonly lockfileVersion: 1;
   readonly tool: string;
-  readonly generatedAt: string;
+  readonly generatedAt: string;      // ISO 8601 UTC; the only non-deterministic field
   readonly entries: readonly LockEntry[];
   readonly packs: readonly LockPack[];
 }
+
+Semantic reproducibility comparisons omit only `generatedAt`; every other
+field, including entry order and metadata, must match for the same inventory.
 
 export interface LockEntry {
   readonly path: string;
@@ -1009,7 +1012,7 @@ Ambos se derivan de los tipos de §2; los esquemas solo añaden restricciones de
 | Regla | `lockfile.v1` | `report.v1` |
 |---|---|---|
 | Sin rutas absolutas | `entries[].path` relativa | mismo criterio |
-| Sin timestamps no deterministas | solo `generatedAt` | `run.startedAt`, `run.durationMs` |
+| Sin timestamps no deterministas | solo `generatedAt` (se omite en comparación semántica) | `run.startedAt`, `run.durationMs` |
 | Orden estable | `entries` por `path` (byte order) | `findings` por la §4.4 |
 | Versionado | `lockfileVersion: 1` | `schemaVersion: "1"` |
 | Compatibilidad | versión distinta → `verify` sale con `3`, nunca "asume válido" | consumidores externos pueden rechazar |

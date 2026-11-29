@@ -19,6 +19,7 @@ import {
   type RulePack,
 } from '@agentseal/core';
 import { parseArgs, resolveScanOptions, usage, type ParsedArgs } from './args.js';
+import { createLock } from './lock.js';
 import { renderHuman, toJsonReport } from './render.js';
 import { TOOL_NAME, VERSION } from './version.js';
 
@@ -40,9 +41,14 @@ async function main(argv: readonly string[]): Promise<number> {
     return EXIT.ok;
   }
 
-  const startedAt = new Date();
-
   try {
+    if (parsed.command === 'lock') {
+      const lockfile = await createLock(parsed.root ?? process.cwd());
+      process.stdout.write(`wrote ${lockfile.entries.length} entries to agent-lock.json\n`);
+      return EXIT.ok;
+    }
+
+    const startedAt = new Date();
     const root = await resolveRoot(parsed.root ?? (await defaultRoot()));
     const config = await loadConfig(root);
     const options = resolveScanOptions(parsed, config);

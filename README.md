@@ -1,10 +1,10 @@
 # AgentSeal
 
-**Status: early alpha (`0.1.0-alpha`).** Today this is a static scanner: it
-discovers agent configuration surfaces, evaluates bundled YAML rules, reports
-findings and Unicode facts, and supports strict configuration and report
-baselines. There is no behavioral sandbox or security guarantee. Do not rely on
-it to protect anything.
+**Status: early alpha (`0.1.0-alpha`).** Today this is a static scanner and
+lockfile generator: it discovers agent configuration surfaces, evaluates
+bundled YAML rules, reports findings and Unicode facts, and supports strict
+configuration, report baselines, and unsigned integrity locks. There is no
+behavioral sandbox or security guarantee. Do not rely on it to protect anything.
 
 AgentSeal aims to close a gap that static scanners leave open by inventorying
 the surfaces an AI coding agent **executes** when it opens a repository
@@ -24,7 +24,7 @@ secrets is planned, but is not implemented yet.
 | 25 static YAML rules and findings, with positive/negative fixtures | ✅ |
 | Strict v1 config and report baselines | ✅ |
 | Console reporter (artifact grouping, severity colors, `--quiet`) | ✅ |
-| `agent-lock.json` | ⛔ |
+| `agent-lock.json` (raw SHA-256, modes, initial `unsigned` trust) | ✅ |
 | Dry-run sandbox (Docker + strace + MCP probe) | ⛔ |
 | Semantic audit, SARIF, GitHub Action | ⛔ |
 
@@ -35,7 +35,14 @@ pnpm install
 pnpm build
 node packages/cli/dist/main.js scan /path/to/repo
 node packages/cli/dist/main.js scan . --json
+node packages/cli/dist/main.js lock /path/to/repo
 ```
+
+`lock` writes or atomically refreshes `<root>/agent-lock.json`. It records
+relative paths, raw and diagnostic hashes, modes, providers, and initial
+`unsigned` trust; it never stores artifact contents. `generatedAt` is the only
+field excluded from semantic reproducibility checks, and the lockfile is never
+included in its own inventory.
 
 ## Configuration and baselines
 
@@ -81,7 +88,7 @@ message, printing findings only.
 ## Repository layout
 
 ```
-packages/core   inventory, text, digest, rules, config and findings
+packages/core   inventory, text, digest, rules, config, findings and lockfiles
 packages/cli    the agentseal command
 docs/           plan, frozen contracts, inventory and RPC specs
 ```
@@ -101,7 +108,7 @@ pnpm test
 pnpm build
 ```
 
-97 tests, strict TypeScript (`noUncheckedIndexedAccess`,
+146 passing tests, strict TypeScript (`noUncheckedIndexedAccess`,
 `exactOptionalPropertyTypes`), zero `any`.
 
 ## License

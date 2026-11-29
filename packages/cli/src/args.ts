@@ -24,8 +24,14 @@ export interface ScanArgs {
   readonly maxFileBytes: number | undefined;
 }
 
+export interface LockArgs {
+  readonly command: 'lock';
+  readonly root: string | undefined;
+}
+
 export type ParsedArgs =
   | ScanArgs
+  | LockArgs
   | { readonly command: 'help' }
   | { readonly command: 'version' };
 
@@ -33,6 +39,10 @@ const USAGE = `agentseal — provenance and audit for AI agent configuration sur
 
 Usage:
   agentseal scan [root] [options]
+  agentseal lock [root]
+
+Commands:
+  lock [root]            Generate or refresh agent-lock.json
 
 Options:
   --json                 Machine readable output (schemaVersion 1)
@@ -69,6 +79,9 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
   }
   if (command === '-v' || command === '--version') {
     return { command: 'version' };
+  }
+  if (command === 'lock') {
+    return parseLockArgs(rest);
   }
   if (command !== 'scan') {
     throw new UsageError('UNKNOWN_COMMAND', `unknown command: ${command}`);
@@ -165,6 +178,21 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
     maxDepth,
     maxFileBytes,
   };
+}
+
+function parseLockArgs(argv: readonly string[]): ParsedArgs {
+  let root: string | undefined;
+  for (const arg of argv) {
+    if (arg === '-h' || arg === '--help') return { command: 'help' };
+    if (arg.startsWith('-')) {
+      throw new UsageError('UNKNOWN_FLAG', `unknown flag: ${arg}`);
+    }
+    if (root !== undefined) {
+      throw new UsageError('EXTRA_ARGUMENT', `unexpected extra argument: ${arg}`);
+    }
+    root = arg;
+  }
+  return { command: 'lock', root };
 }
 
 export interface ResolvedScanOptions {

@@ -62,3 +62,4 @@ export {
 } from './rules/scan.js';
 export { DEFAULT_CONFIG, loadConfig } from './config/load.js';
 export { loadBaseline } from './config/baseline.js';
+export { buildLockfile, type BuildLockfileOptions } from './lockfile.js';

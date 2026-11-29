@@ -3,6 +3,14 @@ import { describe, expect, it } from 'vitest';
 import { parseArgs, resolveScanOptions } from '../src/args.js';
 
 describe('scan arguments and configuration', () => {
+  it('parses the lock command with an optional root', () => {
+    const parsed = parseArgs(['lock', 'fixture']);
+
+    expect(parsed).toEqual({ command: 'lock', root: 'fixture' });
+    expect(parseArgs(['lock'])).toEqual({ command: 'lock', root: undefined });
+    expect(() => parseArgs(['lock', 'one', 'two'])).toThrow(UsageError);
+  });
+
   it('parses quiet mode independently from JSON output', () => {
     const parsed = parseArgs(['scan', '--quiet', '--json']);
 
