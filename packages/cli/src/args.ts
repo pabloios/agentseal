@@ -34,10 +34,17 @@ export interface VerifyArgs {
   readonly root: string | undefined;
 }
 
+export interface DiffArgs {
+  readonly command: 'diff';
+  readonly before: string;
+  readonly after: string;
+}
+
 export type ParsedArgs =
   | ScanArgs
   | LockArgs
   | VerifyArgs
+  | DiffArgs
   | { readonly command: 'help' }
   | { readonly command: 'version' };
 
@@ -47,10 +54,12 @@ Usage:
   agentseal scan [root] [options]
   agentseal lock [root]
   agentseal verify [root]
+  agentseal diff <before-lockfile> <after-lockfile>
 
 Commands:
   lock [root]            Generate or refresh agent-lock.json
   verify [root]          Verify artifacts against agent-lock.json
+  diff <before> <after>  Compare two lockfiles semantically
 
 Options:
   --json                 Machine readable output (schemaVersion 1)
@@ -70,7 +79,7 @@ Options:
   -v, --version          Show version
 
 Exit codes:
-  0 clean   1 findings or lockfile drift   2 usage   3 environment
+  0 clean   1 findings, lockfile drift, or lockfile differences   2 usage   3 environment
 
 Refuses to scan a filesystem root, and does not follow symlinks.
 `;
@@ -93,6 +102,9 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
   }
   if (command === 'verify') {
     return parseRootCommand('verify', rest);
+  }
+  if (command === 'diff') {
+    return parseDiffArgs(rest);
   }
   if (command !== 'scan') {
     throw new UsageError('UNKNOWN_COMMAND', `unknown command: ${command}`);
@@ -193,6 +205,25 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
 
 function parseLockArgs(argv: readonly string[]): ParsedArgs {
   return parseRootCommand('lock', argv);
+}
+
+function parseDiffArgs(argv: readonly string[]): ParsedArgs {
+  if (argv.includes('-h') || argv.includes('--help')) return { command: 'help' };
+  if (argv.some((arg) => arg.startsWith('-'))) {
+    const flag = argv.find((arg) => arg.startsWith('-'));
+    throw new UsageError('UNKNOWN_FLAG', `unknown flag: ${flag ?? ''}`);
+  }
+  if (argv.length !== 2) {
+    throw new UsageError(
+      argv.length < 2 ? 'MISSING_ARGUMENT' : 'EXTRA_ARGUMENT',
+      'diff requires exactly two lockfile paths: <before> <after>',
+    );
+  }
+  const [before, after] = argv;
+  if (before === undefined || after === undefined || before === '' || after === '') {
+    throw new UsageError('INVALID_ARGUMENT', 'lockfile paths must not be empty');
+  }
+  return { command: 'diff', before, after };
 }
 
 function parseRootCommand(command: 'lock' | 'verify', argv: readonly string[]): ParsedArgs {

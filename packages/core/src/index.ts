@@ -65,6 +65,7 @@ export { DEFAULT_CONFIG, loadConfig } from './config/load.js';
 export { loadBaseline } from './config/baseline.js';
 export {
   buildLockfile,
+  diffLockfiles,
   loadLockfile,
   type BuildLockfileOptions,
 } from './lockfile.js';

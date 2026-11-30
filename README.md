@@ -37,6 +37,7 @@ node packages/cli/dist/main.js scan /path/to/repo
 node packages/cli/dist/main.js scan . --json
 node packages/cli/dist/main.js lock /path/to/repo
 node packages/cli/dist/main.js verify /path/to/repo
+node packages/cli/dist/main.js diff /path/to/old/agent-lock.json /path/to/new/agent-lock.json
 ```
 
 `lock` writes or atomically refreshes `<root>/agent-lock.json`. It records
@@ -52,6 +53,12 @@ stored in the lockfile, so this is not a full before/after diff. The preview
 can include sensitive configuration text; avoid publishing verify output to
 untrusted CI logs. Incomplete inventories and packs that cannot yet be verified
 fail explicitly.
+
+`diff <before> <after>` compares two validated lockfiles and returns exit code 1
+when they differ. It ignores `generatedAt`, but includes tool metadata, entry
+and pack fields, trust/signatures, and array order; added and removed items show
+their 0-based position in the source lockfile. Reordering of items present in
+both versions is reported separately.
 
 ## Configuration and baselines
 
@@ -117,7 +124,7 @@ pnpm test
 pnpm build
 ```
 
-159 passing tests, strict TypeScript (`noUncheckedIndexedAccess`,
+167 passing tests, strict TypeScript (`noUncheckedIndexedAccess`,
 `exactOptionalPropertyTypes`), zero `any`.
 
 ## License

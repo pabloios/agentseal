@@ -361,7 +361,7 @@ Cada hito termina en un release publicable con demo reproducible. La columna **H
 
 - [x] T2.1 `lock`: `agentseal lock [root]` genera o actualiza atómicamente `agent-lock.json`, con entradas ordenadas, hashes crudos, modos, provider y `trust` inicial `unsigned`; excluye el propio lockfile del inventario.
 - [x] T2.2 `verify`: `agentseal verify [root]` compara entradas, detecta altas/bajas/cambios y devuelve código 1 ante drift; muestra hashes y preview acotado de líneas actuales con invisibles como `·U+200B·`. El lockfile no guarda contenido anterior, por lo que no se presenta como diff completa.
-- [ ] T2.3 `diff`: diff semántico entre dos lockfiles (útil en PRs).
+- [x] T2.3 `diff`: `agentseal diff <before> <after>` compara lockfiles validados; ignora solo `generatedAt`, informa cambios de metadatos/entradas/packs y conserva las diferencias de orden.
 - [ ] T2.4 `trust`: `agentseal trust <path>` mueve `unsigned → reviewed` con autor/fecha; `--all` bloqueado sin `--yes` explícito.
 - [ ] T2.5 Verificación de firmas para packs externos: `cosign verify-blob` si el binario existe; **soporte Sigstore sin dependencia de redeclasificación criptográfica propia**. Ed25519 vía `@noble/ed25519` (auditado, sin deps) para packs locales.
 - [ ] T2.6 Git hook `post-checkout` opcional: si hay `agent-lock.json` y el check falla, imprime advertencia antes de abrir el IDE. Instalación con `agentseal hooks install` (idempotente, respeta hooks existentes).
@@ -371,6 +371,7 @@ Cada hito termina en un release publicable con demo reproducible. La columna **H
 
 **Criterios de aceptación**
 - Semánticamente reproducible: mismo repo → mismas entradas en macOS, Linux y Windows; `generatedAt` puede variar y se excluye de la comparación determinista.
+- `diff` ordena los cambios de forma determinista; altas/bajas incluyen su índice y los reordenamientos se informan explícitamente.
 - Un byte cambiado en un artefacto produce `1` y muestra hashes anterior/actual y preview actual; no se guardan snapshots del contenido anterior.
 - `verify` < 300 ms en 500 artefactos (benchmark: mediana 48.35 ms; gate `pnpm benchmark:verify` en Ubuntu/Node 24).
 - El hook no rompe repos sin `agent-lock.json` ni sobrescribe hooks de terceros (test).

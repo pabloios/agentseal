@@ -404,7 +404,8 @@ export interface Lockfile {
 }
 
 Semantic reproducibility comparisons omit only `generatedAt`; every other
-field, including entry order and metadata, must match for the same inventory.
+field, including entry and pack order and metadata, must match for the same
+inventory.
 
 export interface LockEntry {
   readonly path: string;
@@ -440,6 +441,52 @@ export interface LockVerifyResult {
   readonly changes: readonly LockChange[];
   readonly entriesChecked: number;
 }
+
+export type LockEntryField =
+  | 'kind' | 'provider' | 'sha256' | 'sha256Normalized' | 'size' | 'mode'
+  | 'trust' | 'reviewedBy' | 'reviewedAt' | 'signature';
+
+export type LockDiffChange =
+  | { readonly type: 'tool-modified'; readonly before: string; readonly after: string }
+  | { readonly type: 'entries-reordered'; readonly before: readonly string[];
+      readonly after: readonly string[] }
+  | { readonly type: 'entry-added'; readonly path: string; readonly index: number;
+      readonly after: LockEntry }
+  | { readonly type: 'entry-removed'; readonly path: string; readonly index: number;
+      readonly before: LockEntry }
+  | { readonly type: 'entry-modified'; readonly path: string;
+      readonly fields: readonly LockEntryFieldChange[] }
+  | { readonly type: 'packs-reordered'; readonly before: readonly string[];
+      readonly after: readonly string[] }
+  | { readonly type: 'pack-added'; readonly name: string; readonly index: number;
+      readonly after: LockPack }
+  | { readonly type: 'pack-removed'; readonly name: string; readonly index: number;
+      readonly before: LockPack }
+  | { readonly type: 'pack-modified'; readonly name: string;
+      readonly fields: readonly LockPackFieldChange[] };
+
+export interface LockEntryFieldChange {
+  readonly field: LockEntryField;
+  readonly before: string | number | LockEntry['signature'] | null;
+  readonly after: string | number | LockEntry['signature'] | null;
+}
+
+export interface LockPackFieldChange {
+  readonly field: 'sha256' | 'attestation';
+  readonly before: string | null;
+  readonly after: string | null;
+}
+
+export interface LockDiffResult {
+  readonly same: boolean;
+  readonly changes: readonly LockDiffChange[];
+}
+
+`diff` compares entries by path and packs by name, but reports changes to
+their array order. It ignores only `generatedAt`; producer tool metadata,
+trust, signatures, hashes, and attestations remain significant.
+Reordering reports contain the relative order of items present in both
+lockfiles; additions and removals include their zero-based source index.
 
 `modified.diff` contains the before/after raw hashes and a bounded preview of
 current text with invisible/control characters escaped. Lockfiles do not store

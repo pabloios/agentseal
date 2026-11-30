@@ -17,6 +17,17 @@ describe('scan arguments and configuration', () => {
     expect(() => parseArgs(['verify', 'one', 'two'])).toThrow(UsageError);
   });
 
+  it('parses diff with exactly two lockfile paths', () => {
+    expect(parseArgs(['diff', 'before.json', 'after.json'])).toEqual({
+      command: 'diff',
+      before: 'before.json',
+      after: 'after.json',
+    });
+    expect(parseArgs(['diff', '--help'])).toEqual({ command: 'help' });
+    expect(() => parseArgs(['diff', 'before.json'])).toThrow(UsageError);
+    expect(() => parseArgs(['diff', 'before.json', 'after.json', 'extra'])).toThrow(UsageError);
+  });
+
   it('parses quiet mode independently from JSON output', () => {
     const parsed = parseArgs(['scan', '--quiet', '--json']);
 

@@ -481,6 +481,86 @@ export interface Lockfile {
   readonly packs: readonly LockPack[];
 }
 
+export type LockEntryField =
+  | 'kind'
+  | 'provider'
+  | 'sha256'
+  | 'sha256Normalized'
+  | 'size'
+  | 'mode'
+  | 'trust'
+  | 'reviewedBy'
+  | 'reviewedAt'
+  | 'signature';
+
+export type LockEntryFieldValue = string | number | LockEntry['signature'] | null;
+
+export interface LockEntryFieldChange {
+  readonly field: LockEntryField;
+  readonly before: LockEntryFieldValue;
+  readonly after: LockEntryFieldValue;
+}
+
+export type LockPackField = 'sha256' | 'attestation';
+
+export interface LockPackFieldChange {
+  readonly field: LockPackField;
+  readonly before: string | null;
+  readonly after: string | null;
+}
+
+export type LockDiffChange =
+  | { readonly type: 'tool-modified'; readonly before: string; readonly after: string }
+  | {
+      readonly type: 'entries-reordered';
+      readonly before: readonly string[];
+      readonly after: readonly string[];
+    }
+  | {
+      readonly type: 'entry-added';
+      readonly path: string;
+      readonly index: number;
+      readonly after: LockEntry;
+    }
+  | {
+      readonly type: 'entry-removed';
+      readonly path: string;
+      readonly index: number;
+      readonly before: LockEntry;
+    }
+  | {
+      readonly type: 'entry-modified';
+      readonly path: string;
+      readonly fields: readonly LockEntryFieldChange[];
+    }
+  | {
+      readonly type: 'packs-reordered';
+      readonly before: readonly string[];
+      readonly after: readonly string[];
+    }
+  | {
+      readonly type: 'pack-added';
+      readonly name: string;
+      readonly index: number;
+      readonly after: LockPack;
+    }
+  | {
+      readonly type: 'pack-removed';
+      readonly name: string;
+      readonly index: number;
+      readonly before: LockPack;
+    }
+  | {
+      readonly type: 'pack-modified';
+      readonly name: string;
+      readonly fields: readonly LockPackFieldChange[];
+    };
+
+export interface LockDiffResult {
+  readonly same: boolean;
+  readonly changes: readonly LockDiffChange[];
+}
+
 export interface LockEntry {
   readonly path: string;
   readonly kind: ArtifactKind;

@@ -1,7 +1,19 @@
 import { lstat } from 'node:fs/promises';
 import { UsageError } from './errors.js';
 import { readCapped } from './io/read.js';
-import type { InventoryResult, Lockfile } from './types.js';
+import type {
+  InventoryResult,
+  LockDiffChange,
+  LockDiffResult,
+  LockEntry,
+  LockEntryField,
+  LockEntryFieldChange,
+  LockEntryFieldValue,
+  Lockfile,
+  LockPack,
+  LockPackField,
+  LockPackFieldChange,
+} from './types.js';
 
 const MAX_LOCKFILE_BYTES = 5 * 1024 * 1024;
 const MAX_LOCK_ENTRIES = 5000;
@@ -18,6 +30,19 @@ const ARTIFACT_KINDS = [
 ] as const;
 const TRUST_LEVELS = ['reviewed', 'pinned-upstream', 'unsigned'] as const;
 const SIGNATURE_TYPES = ['sigstore', 'ed25519'] as const;
+const ENTRY_DIFF_FIELDS: readonly LockEntryField[] = [
+  'kind',
+  'provider',
+  'sha256',
+  'sha256Normalized',
+  'size',
+  'mode',
+  'trust',
+  'reviewedBy',
+  'reviewedAt',
+  'signature',
+];
+const PACK_DIFF_FIELDS: readonly LockPackField[] = ['sha256', 'attestation'];
 
 export interface BuildLockfileOptions {
   readonly tool: string;
@@ -40,7 +65,7 @@ export function buildLockfile(
       trust: 'unsigned' as const,
       signature: null,
     }))
-    .sort((a, b) => Buffer.compare(Buffer.from(a.path, 'utf8'), Buffer.from(b.path, 'utf8')));
+    .sort((a, b) => compareUtf8(a.path, b.path));
 
   return {
     lockfileVersion: 1,
@@ -49,6 +74,115 @@ export function buildLockfile(
     entries,
     packs: [],
   };
+}
+
+export function diffLockfiles(before: Lockfile, after: Lockfile): LockDiffResult {
+  const changes: LockDiffChange[] = [];
+  if (before.tool !== after.tool) {
+    changes.push({ type: 'tool-modified', before: before.tool, after: after.tool });
+  }
+
+  const beforeEntries = new Map(
+    before.entries.map((entry, index) => [entry.path, { entry, index }]),
+  );
+  const afterEntries = new Map(
+    after.entries.map((entry, index) => [entry.path, { entry, index }]),
+  );
+  const beforeCommonPaths = before.entries
+    .map((entry) => entry.path)
+    .filter((path) => afterEntries.has(path));
+  const afterCommonPaths = after.entries
+    .map((entry) => entry.path)
+    .filter((path) => beforeEntries.has(path));
+  if (!sameSequence(beforeCommonPaths, afterCommonPaths)) {
+    changes.push({
+      type: 'entries-reordered',
+      before: beforeCommonPaths,
+      after: afterCommonPaths,
+    });
+  }
+  const entryPaths = [...new Set([...beforeEntries.keys(), ...afterEntries.keys()])].sort(compareUtf8);
+  for (const path of entryPaths) {
+    const previous = beforeEntries.get(path);
+    const current = afterEntries.get(path);
+    if (previous === undefined && current !== undefined) {
+      changes.push({ type: 'entry-added', path, index: current.index, after: current.entry });
+    } else if (previous !== undefined && current === undefined) {
+      changes.push({ type: 'entry-removed', path, index: previous.index, before: previous.entry });
+    } else if (previous !== undefined && current !== undefined) {
+      const fields = diffEntryFields(previous.entry, current.entry);
+      if (fields.length > 0) changes.push({ type: 'entry-modified', path, fields });
+    }
+  }
+
+  const beforePacks = new Map(before.packs.map((pack, index) => [pack.name, { pack, index }]));
+  const afterPacks = new Map(after.packs.map((pack, index) => [pack.name, { pack, index }]));
+  const beforeCommonPacks = before.packs
+    .map((pack) => pack.name)
+    .filter((name) => afterPacks.has(name));
+  const afterCommonPacks = after.packs
+    .map((pack) => pack.name)
+    .filter((name) => beforePacks.has(name));
+  if (!sameSequence(beforeCommonPacks, afterCommonPacks)) {
+    changes.push({
+      type: 'packs-reordered',
+      before: beforeCommonPacks,
+      after: afterCommonPacks,
+    });
+  }
+  const packNames = [...new Set([...beforePacks.keys(), ...afterPacks.keys()])].sort(compareUtf8);
+  for (const name of packNames) {
+    const previous = beforePacks.get(name);
+    const current = afterPacks.get(name);
+    if (previous === undefined && current !== undefined) {
+      changes.push({ type: 'pack-added', name, index: current.index, after: current.pack });
+    } else if (previous !== undefined && current === undefined) {
+      changes.push({ type: 'pack-removed', name, index: previous.index, before: previous.pack });
+    } else if (previous !== undefined && current !== undefined) {
+      const fields = diffPackFields(previous.pack, current.pack);
+      if (fields.length > 0) changes.push({ type: 'pack-modified', name, fields });
+    }
+  }
+
+  return { same: changes.length === 0, changes };
+}
+
+function diffEntryFields(before: LockEntry, after: LockEntry): LockEntryFieldChange[] {
+  const changes: LockEntryFieldChange[] = [];
+  for (const field of ENTRY_DIFF_FIELDS) {
+    const previous = before[field] ?? null;
+    const current = after[field] ?? null;
+    if (!sameFieldValue(previous, current)) {
+      changes.push({ field, before: previous, after: current });
+    }
+  }
+  return changes;
+}
+
+function diffPackFields(before: LockPack, after: LockPack): LockPackFieldChange[] {
+  const changes: LockPackFieldChange[] = [];
+  for (const field of PACK_DIFF_FIELDS) {
+    const previous = before[field] ?? null;
+    const current = after[field] ?? null;
+    if (previous !== current) changes.push({ field, before: previous, after: current });
+  }
+  return changes;
+}
+
+function sameFieldValue(before: LockEntryFieldValue, after: LockEntryFieldValue): boolean {
+  if (typeof before === 'object' && typeof after === 'object') {
+    if (before === null || after === null) return before === after;
+    return before.type === after.type && before.value === after.value;
+  }
+  return before === after;
+}
+
+function compareUtf8(left: string, right: string): number {
+  return Buffer.compare(Buffer.from(left, 'utf8'), Buffer.from(right, 'utf8'));
+}
+
+function sameSequence(left: readonly string[], right: readonly string[]): boolean {
+  return left.length === right.length && left.every((value, index) => value === right[index]);
 }
 
 export async function loadLockfile(path: string): Promise<Lockfile> {

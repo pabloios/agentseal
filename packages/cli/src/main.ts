@@ -19,6 +19,7 @@ import {
   type RulePack,
 } from '@agentseal/core';
 import { parseArgs, resolveScanOptions, usage, type ParsedArgs } from './args.js';
+import { diffLockfilesAtPaths, renderLockDiff } from './diff.js';
 import { createLock } from './lock.js';
 import { renderHuman, toJsonReport } from './render.js';
 import { verifyLock } from './verify.js';
@@ -73,6 +74,11 @@ async function main(argv: readonly string[]): Promise<number> {
         }
       }
       return EXIT.findings;
+    }
+    if (parsed.command === 'diff') {
+      const result = await diffLockfilesAtPaths(parsed.before, parsed.after);
+      process.stdout.write(renderLockDiff(result));
+      return result.same ? EXIT.ok : EXIT.findings;
     }
 
     const startedAt = new Date();
