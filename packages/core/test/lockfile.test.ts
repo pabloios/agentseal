@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { buildLockfile, diffLockfiles, discover, sha256Hex, type Lockfile } from '../src/index.js';
+import {
+  buildLockfile,
+  diffLockfiles,
+  discover,
+  loadLockfile,
+  sha256Hex,
+  UsageError,
+  type Lockfile,
+} from '../src/index.js';
 import { put, tempProject, type TempProject } from './helpers.js';
 
 let project: TempProject | undefined;
@@ -227,5 +235,27 @@ describe('diffLockfiles', () => {
         ],
       },
     ]);
+  });
+});
+
+describe('loadLockfile', () => {
+  it('rejects duplicate pack names so signatures map unambiguously', async () => {
+    project = await tempProject();
+    const lockPath = await put(
+      project.root,
+      'agent-lock.json',
+      JSON.stringify({
+        lockfileVersion: 1,
+        tool: 'agentseal/0.1.0-test',
+        generatedAt: '2026-11-28T12:00:00.000Z',
+        entries: [],
+        packs: [
+          { name: 'vendor/one', sha256: 'a'.repeat(64) },
+          { name: 'vendor/one', sha256: 'b'.repeat(64) },
+        ],
+      }),
+    );
+
+    await expect(loadLockfile(lockPath)).rejects.toThrow(UsageError);
   });
 });

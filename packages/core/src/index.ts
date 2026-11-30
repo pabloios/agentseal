@@ -69,3 +69,14 @@ export {
   loadLockfile,
   type BuildLockfileOptions,
 } from './lockfile.js';
+export {
+  parsePackSignatureSidecar,
+  parsePackTrustPolicy,
+  verifyEd25519,
+  type Ed25519TrustKey,
+  type PackSignature,
+  type PackSignatureRecord,
+  type PackSignatureSidecar,
+  type PackTrustPolicy,
+  type SigstoreTrustRule,
+} from './lockfile/pack-signatures.js';

@@ -1072,6 +1072,106 @@ Ambos se derivan de los tipos de §2; los esquemas solo añaden restricciones de
 
 `inventorySkips` es un campo aditivo y opcional para mantener compatibilidad con reportes v1 producidos antes de su incorporación. La implementación actual lo emite siempre; cada entrada incluye únicamente ruta relativa y motivo, nunca el destino crudo de un symlink.
 
+### 7.1 Verificación de firmas de packs (T2.5)
+
+La verificación de packs no cambia `lockfile.v1`. La integridad del contenido continúa anclada en `packs[].sha256`; las firmas y los datos necesarios para encontrar los blobs viven en un sidecar, y las identidades confiables vienen de una política que el operador proporciona explícitamente.
+
+#### Archivos y CLI
+
+- El sidecar tiene nombre fijo `agent-lock.signatures.json` en la raíz verificada. No se descubre en otras rutas.
+- La política se carga solo mediante `agentseal verify [root] --trust-policy <path>`; nunca se busca automáticamente ni se confía en una política guardada dentro del repositorio.
+- Si el lockfile contiene packs, `--trust-policy` es obligatorio.
+- Si el lockfile no contiene packs, ambos archivos son opcionales. Si contiene packs, la política es obligatoria. Sidecar ausente, registro ausente o firma omitida se informa como `pack-untrusted` (código `1`), no como éxito ni como error de entrada.
+- La firma cubre los bytes exactos del blob. `LockPack.attestation` sigue siendo metadato opaco y no cuenta como prueba criptográfica.
+- La creación de firmas, la gestión/generación de claves y un comando `agentseal sign` no forman parte de T2.5.
+
+#### Esquema del sidecar v1
+
+Objeto JSON estricto (sin claves desconocidas), con `schemaVersion: 1` y `packs`:
+
+```json
+{
+  "schemaVersion": 1,
+  "packs": [
+    {
+      "name": "vendor/example",
+      "path": "packs/example.tar.gz",
+      "signature": {
+        "type": "ed25519",
+        "keyId": "release-2026",
+        "value": "<firma base64>"
+      }
+    },
+    {
+      "name": "vendor/other",
+      "path": "packs/other.tar.gz",
+      "signature": {
+        "type": "sigstore",
+        "bundlePath": "signatures/other.sigstore.json"
+      }
+    }
+  ]
+}
+```
+
+- `name` debe coincidir exactamente con un `LockPack.name`. Los nombres duplicados o registros huérfanos invalidan el sidecar; un pack omitido se informa como `pack-untrusted`.
+- `signature` puede omitirse para representar un pack sin firma; esto se informa como `pack-untrusted`. Todo pack con registro en el sidecar debe tener un solo registro.
+- `path` y `bundlePath` son rutas relativas a la raíz verificada, con separadores `/`, sin segmentos `.` ni `..`, y deben resolver a archivos regulares dentro de esa raíz. Se rechazan symlinks en cualquier componente de la ruta.
+- `signature.value` es Base64 canónico de exactamente 64 bytes. La firma Ed25519 se valida sobre los bytes del pack.
+- Los tamaños máximos son 1 MiB para sidecar, política y bundle, y 64 MiB por blob. Se valida el tamaño antes de cargar el contenido completo.
+
+#### Esquema de política de confianza v1
+
+JSON estricto con `schemaVersion: 1`, lista `ed25519Keys` y lista `sigstore`:
+
+```json
+{
+  "schemaVersion": 1,
+  "ed25519Keys": [
+    {
+      "id": "release-2026",
+      "publicKey": "<clave pública DER/SPKI en Base64>"
+    }
+  ],
+  "sigstore": [
+    {
+      "pack": "vendor/other",
+      "certificateIdentity": "release@example.org",
+      "oidcIssuer": "https://accounts.example.org"
+    }
+  ],
+  "sigstoreTrustedRoot": "trusted-root.json"
+}
+```
+
+- `id` y `pack` son únicos en sus listas. Las claves son Ed25519 en DER/SPKI; no se aceptan claves de otros algoritmos.
+- `publicKey` usa Base64 estándar canónico y debe decodificar completamente a una clave DER/SPKI Ed25519 válida.
+- Una firma Ed25519 solo puede usar un `keyId` presente en esta política.
+- Una firma Sigstore solo se acepta si la política contiene una entrada para ese `pack`. La identidad del certificado y el issuer OIDC se pasan como valores exactos a Cosign; el bundle no puede definir ni ampliar la confianza.
+- Si `sigstore` no está vacío, `sigstoreTrustedRoot` es obligatorio: ruta relativa al archivo de política, resuelta desde su directorio, a un archivo regular sin symlinks y de hasta 1 MiB. Es material de confianza operado y actualizado fuera del checkout.
+- El archivo de política es una entrada de confianza del operador: CI debe suministrarlo desde configuración protegida, no desde el checkout que se está verificando.
+
+#### Comportamiento y resultados de `verify`
+
+1. Validar lockfile, sidecar y política con límites de tamaño y esquemas estrictos.
+2. Resolver cada ruta con comprobación de contención y symlinks; leer el blob y comparar SHA-256 con `LockPack.sha256`.
+3. Si el digest no coincide o falta el blob, informar `pack-modified` o `pack-missing` y no intentar verificar su firma.
+4. Si el digest coincide, verificar Ed25519 con `node:crypto`; para Sigstore invocar Cosign sin shell con `verify-blob`, el blob, su bundle, `--trusted-root` y la identidad/issuer fijados en la política. Se requiere el formato de bundle Sigstore que permite verificación offline; no se permiten consultas de red ni fallback a otro modo.
+5. Sidecar, registro o firma ausente, y firma criptográficamente inválida, producen `pack-untrusted`. `verify` sale con código `1` si existe cualquier drift o pack no confiable; solo sale `0` cuando todas las entradas y packs pasan.
+6. JSON malformado, esquema/rutas/política/trusted root inválidos o una clave/identidad requerida ausente producen un error explícito de entrada (código `2`). Si hace falta Cosign y no está disponible, no admite los flags/formato requeridos, excede el timeout de 30 s o no puede ejecutarse, se produce error de entorno (código `3`); una verificación Sigstore rechazada es `pack-untrusted`, no error de entorno. La salida capturada de Cosign se limita a 64 KiB.
+7. El resultado tipado de `verify` incluye el total de packs comprobados y permite los cambios `pack-modified`, `pack-missing` y `pack-untrusted`. La salida no expone material de clave ni stdout/stderr sin filtrar de Cosign.
+
+La llamada Sigstore usa `cosign verify-blob <blob> --bundle <bundle> --trusted-root <root> --certificate-identity <identity> --certificate-oidc-issuer <issuer>`. La versión de Cosign soportada debe fijarse en CI y aceptar el bundle offline y el trusted root explícito. Las pruebas deben confirmar la invocación exacta con Cosign disponible, simularla para cubrir resultados y fallos, y comprobar que la verificación no necesita red; la ausencia del binario debe probar el error de entorno.
+
+#### Criterios de aceptación
+
+- Lockfile v1 válido y sin packs conserva el comportamiento actual sin requerir sidecar ni política.
+- Cada algoritmo acepta una firma válida y rechaza firma alterada, bytes de pack cambiados, digest incorrecto, clave desconocida y política que no autoriza la identidad.
+- Firmas o registros ausentes producen `pack-untrusted`; entradas duplicadas, huérfanas, malformadas, demasiado grandes, con rutas fuera de raíz o que atraviesan symlinks nunca producen éxito.
+- `verify` informa drift y confianza por pack de forma estable, con códigos `0`/`1`/`2`/`3` según lo anterior.
+
+Fuentes técnicas para implementar el contrato: [Node.js `crypto.verify`](https://nodejs.org/docs/latest-v22.x/api/crypto.html#cryptoverifyalgorithm-data-key-signature), [Sigstore `verify-blob`](https://docs.sigstore.dev/cosign/verifying/verify/) y [código CLI de Cosign para `--trusted-root`](https://github.com/sigstore/cosign/blob/main/cmd/cosign/cli/verify/verify_blob.go). La versión fijada de Cosign en CI es la referencia final para el formato de bundle y los flags.
+
 ---
 
 ## 8. Generación, drift y consumo cruzado

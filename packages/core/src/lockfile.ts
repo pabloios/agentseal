@@ -238,6 +238,11 @@ function parseLockfile(value: unknown, source: string): Lockfile {
   const packs = array(object['packs'], `${source}.packs`, MAX_LOCK_ENTRIES).map((pack, index) =>
     parsePack(pack, `${source}.packs[${index}]`),
   );
+  const packNames = new Set<string>();
+  for (const pack of packs) {
+    if (packNames.has(pack.name)) invalid(`${source}.packs`, `duplicate pack name "${pack.name}"`);
+    packNames.add(pack.name);
+  }
 
   return { lockfileVersion: 1, tool, generatedAt, entries, packs };
 }
