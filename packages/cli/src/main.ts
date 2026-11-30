@@ -22,6 +22,7 @@ import { parseArgs, resolveScanOptions, usage, type ParsedArgs } from './args.js
 import { diffLockfilesAtPaths, renderLockDiff } from './diff.js';
 import { createLock } from './lock.js';
 import { renderHuman, toJsonReport } from './render.js';
+import { trustLock } from './trust.js';
 import { verifyLock } from './verify.js';
 import { TOOL_NAME, VERSION } from './version.js';
 
@@ -79,6 +80,19 @@ async function main(argv: readonly string[]): Promise<number> {
       const result = await diffLockfilesAtPaths(parsed.before, parsed.after);
       process.stdout.write(renderLockDiff(result));
       return result.same ? EXIT.ok : EXIT.findings;
+    }
+    if (parsed.command === 'trust') {
+      const result = await trustLock(process.cwd(), parsed.target);
+      if (result.paths.length === 0) {
+        process.stdout.write('no unsigned entries to review\n');
+      } else {
+        for (const path of result.paths) {
+          process.stdout.write(
+            `reviewed ${JSON.stringify(path)} by ${JSON.stringify(result.reviewedBy)} at ${result.reviewedAt}\n`,
+          );
+        }
+      }
+      return EXIT.ok;
     }
 
     const startedAt = new Date();

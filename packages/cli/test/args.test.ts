@@ -2,7 +2,7 @@ import { DEFAULT_CONFIG, UsageError } from '@agentseal/core';
 import { describe, expect, it } from 'vitest';
 import { parseArgs, resolveScanOptions } from '../src/args.js';
 
-describe('scan arguments and configuration', () => {
+describe('CLI arguments and configuration', () => {
   it('parses the lock command with an optional root', () => {
     const parsed = parseArgs(['lock', 'fixture']);
 
@@ -26,6 +26,25 @@ describe('scan arguments and configuration', () => {
     expect(parseArgs(['diff', '--help'])).toEqual({ command: 'help' });
     expect(() => parseArgs(['diff', 'before.json'])).toThrow(UsageError);
     expect(() => parseArgs(['diff', 'before.json', 'after.json', 'extra'])).toThrow(UsageError);
+  });
+
+  it('requires explicit confirmation before trusting all unsigned entries', () => {
+    expect(parseArgs(['trust', 'CLAUDE.md'])).toEqual({
+      command: 'trust',
+      target: { kind: 'path', path: 'CLAUDE.md' },
+    });
+    expect(parseArgs(['trust', '--all', '--yes'])).toEqual({
+      command: 'trust',
+      target: { kind: 'all', confirmed: true },
+    });
+    expect(parseArgs(['trust', '--yes', '--all'])).toEqual({
+      command: 'trust',
+      target: { kind: 'all', confirmed: true },
+    });
+    expect(() => parseArgs(['trust', '--all'])).toThrow(UsageError);
+    expect(() => parseArgs(['trust', '--yes'])).toThrow(UsageError);
+    expect(() => parseArgs(['trust', 'CLAUDE.md', '--yes'])).toThrow(UsageError);
+    expect(() => parseArgs(['trust', '--all', '--yes', 'CLAUDE.md'])).toThrow(UsageError);
   });
 
   it('parses quiet mode independently from JSON output', () => {

@@ -40,11 +40,21 @@ export interface DiffArgs {
   readonly after: string;
 }
 
+export type TrustTarget =
+  | { readonly kind: 'path'; readonly path: string }
+  | { readonly kind: 'all'; readonly confirmed: true };
+
+export interface TrustArgs {
+  readonly command: 'trust';
+  readonly target: TrustTarget;
+}
+
 export type ParsedArgs =
   | ScanArgs
   | LockArgs
   | VerifyArgs
   | DiffArgs
+  | TrustArgs
   | { readonly command: 'help' }
   | { readonly command: 'version' };
 
@@ -55,11 +65,15 @@ Usage:
   agentseal lock [root]
   agentseal verify [root]
   agentseal diff <before-lockfile> <after-lockfile>
+  agentseal trust <path>
+  agentseal trust --all --yes
 
 Commands:
   lock [root]            Generate or refresh agent-lock.json
   verify [root]          Verify artifacts against agent-lock.json
   diff <before> <after>  Compare two lockfiles semantically
+  trust <path>           Mark one unsigned entry as reviewed
+  trust --all --yes      Mark all unsigned entries as reviewed
 
 Options:
   --json                 Machine readable output (schemaVersion 1)
@@ -105,6 +119,9 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
   }
   if (command === 'diff') {
     return parseDiffArgs(rest);
+  }
+  if (command === 'trust') {
+    return parseTrustArgs(rest);
   }
   if (command !== 'scan') {
     throw new UsageError('UNKNOWN_COMMAND', `unknown command: ${command}`);
@@ -224,6 +241,44 @@ function parseDiffArgs(argv: readonly string[]): ParsedArgs {
     throw new UsageError('INVALID_ARGUMENT', 'lockfile paths must not be empty');
   }
   return { command: 'diff', before, after };
+}
+
+function parseTrustArgs(argv: readonly string[]): ParsedArgs {
+  if (argv.includes('-h') || argv.includes('--help')) return { command: 'help' };
+
+  let all = false;
+  let confirmed = false;
+  let path: string | undefined;
+  for (const arg of argv) {
+    if (arg === '--all') {
+      if (all) throw new UsageError('DUPLICATE_FLAG', 'duplicate flag: --all');
+      all = true;
+      continue;
+    }
+    if (arg === '--yes') {
+      if (confirmed) throw new UsageError('DUPLICATE_FLAG', 'duplicate flag: --yes');
+      confirmed = true;
+      continue;
+    }
+    if (arg.startsWith('-')) {
+      throw new UsageError('UNKNOWN_FLAG', `unknown flag: ${arg}`);
+    }
+    if (path !== undefined) {
+      throw new UsageError('EXTRA_ARGUMENT', `unexpected extra argument: ${arg}`);
+    }
+    path = arg;
+  }
+
+  if (all || confirmed) {
+    if (!all || !confirmed || path !== undefined) {
+      throw new UsageError('INVALID_ARGUMENT', 'trust --all requires --yes and no path');
+    }
+    return { command: 'trust', target: { kind: 'all', confirmed: true } };
+  }
+  if (path === undefined) {
+    throw new UsageError('MISSING_ARGUMENT', 'trust requires a path or --all --yes');
+  }
+  return { command: 'trust', target: { kind: 'path', path } };
 }
 
 function parseRootCommand(command: 'lock' | 'verify', argv: readonly string[]): ParsedArgs {

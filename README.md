@@ -3,8 +3,9 @@
 **Status: early alpha (`0.1.0-alpha`).** Today this is a static scanner and
 lockfile generator: it discovers agent configuration surfaces, evaluates
 bundled YAML rules, reports findings and Unicode facts, and supports strict
-configuration, report baselines, and unsigned integrity locks. There is no
-behavioral sandbox or security guarantee. Do not rely on it to protect anything.
+configuration, report baselines, and lockfiles with local review annotations.
+There is no behavioral sandbox or security guarantee. Do not rely on it to
+protect anything.
 
 AgentSeal aims to close a gap that static scanners leave open by inventorying
 the surfaces an AI coding agent **executes** when it opens a repository
@@ -24,7 +25,7 @@ secrets is planned, but is not implemented yet.
 | 25 static YAML rules and findings, with positive/negative fixtures | ✅ |
 | Strict v1 config and report baselines | ✅ |
 | Console reporter (artifact grouping, severity colors, `--quiet`) | ✅ |
-| `agent-lock.json` (raw SHA-256, modes, initial `unsigned` trust) | ✅ |
+| `agent-lock.json` (raw SHA-256, modes, local review annotations) | ✅ |
 | Dry-run sandbox (Docker + strace + MCP probe) | ⛔ |
 | Semantic audit, SARIF, GitHub Action | ⛔ |
 
@@ -38,6 +39,8 @@ node packages/cli/dist/main.js scan . --json
 node packages/cli/dist/main.js lock /path/to/repo
 node packages/cli/dist/main.js verify /path/to/repo
 node packages/cli/dist/main.js diff /path/to/old/agent-lock.json /path/to/new/agent-lock.json
+node packages/cli/dist/main.js trust CLAUDE.md
+node packages/cli/dist/main.js trust --all --yes
 ```
 
 `lock` writes or atomically refreshes `<root>/agent-lock.json`. It records
@@ -59,6 +62,12 @@ when they differ. It ignores `generatedAt`, but includes tool metadata, entry
 and pack fields, trust/signatures, and array order; added and removed items show
 their 0-based position in the source lockfile. Reordering of items present in
 both versions is reported separately.
+
+`trust <path>` marks one unsigned lockfile entry as reviewed;
+`trust --all --yes` marks every unsigned entry and requires explicit
+confirmation. The reviewer name is read from `git config user.name`.
+`reviewed` is a local review annotation, not an authenticated identity or a
+cryptographic signature.
 
 ## Configuration and baselines
 

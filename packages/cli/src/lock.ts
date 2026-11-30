@@ -25,6 +25,12 @@ export async function createLock(rootPath: string, generatedAt = new Date()): Pr
     tool: `${TOOL_NAME}/${VERSION}`,
     generatedAt: generatedAt.toISOString(),
   });
+  await writeLockfileAtomically(root, lockfile);
+
+  return lockfile;
+}
+
+export async function writeLockfileAtomically(root: string, lockfile: Lockfile): Promise<void> {
   const stagingDirectory = await mkdtemp(join(root, '.agentseal-lock-'));
 
   try {
@@ -34,6 +40,4 @@ export async function createLock(rootPath: string, generatedAt = new Date()): Pr
   } finally {
     await rm(stagingDirectory, { recursive: true, force: true });
   }
-
-  return lockfile;
 }
