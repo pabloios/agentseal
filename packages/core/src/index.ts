@@ -20,6 +20,7 @@ export { walk, isInside, type WalkOptions, type WalkResult, type WalkedFile } fr
 export {
   discover,
   detectProviders,
+  createArtifactPathMatcher,
   resolveRoot,
   type DiscoverOptions,
   type UnicodeFact,
@@ -62,4 +63,8 @@ export {
 } from './rules/scan.js';
 export { DEFAULT_CONFIG, loadConfig } from './config/load.js';
 export { loadBaseline } from './config/baseline.js';
-export { buildLockfile, type BuildLockfileOptions } from './lockfile.js';
+export {
+  buildLockfile,
+  loadLockfile,
+  type BuildLockfileOptions,
+} from './lockfile.js';

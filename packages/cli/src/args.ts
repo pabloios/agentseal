@@ -29,9 +29,15 @@ export interface LockArgs {
   readonly root: string | undefined;
 }
 
+export interface VerifyArgs {
+  readonly command: 'verify';
+  readonly root: string | undefined;
+}
+
 export type ParsedArgs =
   | ScanArgs
   | LockArgs
+  | VerifyArgs
   | { readonly command: 'help' }
   | { readonly command: 'version' };
 
@@ -40,9 +46,11 @@ const USAGE = `agentseal — provenance and audit for AI agent configuration sur
 Usage:
   agentseal scan [root] [options]
   agentseal lock [root]
+  agentseal verify [root]
 
 Commands:
   lock [root]            Generate or refresh agent-lock.json
+  verify [root]          Verify artifacts against agent-lock.json
 
 Options:
   --json                 Machine readable output (schemaVersion 1)
@@ -62,7 +70,7 @@ Options:
   -v, --version          Show version
 
 Exit codes:
-  0 clean   1 findings at or above --fail-on   2 usage   3 environment
+  0 clean   1 findings or lockfile drift   2 usage   3 environment
 
 Refuses to scan a filesystem root, and does not follow symlinks.
 `;
@@ -82,6 +90,9 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
   }
   if (command === 'lock') {
     return parseLockArgs(rest);
+  }
+  if (command === 'verify') {
+    return parseRootCommand('verify', rest);
   }
   if (command !== 'scan') {
     throw new UsageError('UNKNOWN_COMMAND', `unknown command: ${command}`);
@@ -181,6 +192,10 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
 }
 
 function parseLockArgs(argv: readonly string[]): ParsedArgs {
+  return parseRootCommand('lock', argv);
+}
+
+function parseRootCommand(command: 'lock' | 'verify', argv: readonly string[]): ParsedArgs {
   let root: string | undefined;
   for (const arg of argv) {
     if (arg === '-h' || arg === '--help') return { command: 'help' };
@@ -192,7 +207,7 @@ function parseLockArgs(argv: readonly string[]): ParsedArgs {
     }
     root = arg;
   }
-  return { command: 'lock', root };
+  return { command, root };
 }
 
 export interface ResolvedScanOptions {

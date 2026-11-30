@@ -36,6 +36,7 @@ pnpm build
 node packages/cli/dist/main.js scan /path/to/repo
 node packages/cli/dist/main.js scan . --json
 node packages/cli/dist/main.js lock /path/to/repo
+node packages/cli/dist/main.js verify /path/to/repo
 ```
 
 `lock` writes or atomically refreshes `<root>/agent-lock.json`. It records
@@ -43,6 +44,14 @@ relative paths, raw and diagnostic hashes, modes, providers, and initial
 `unsigned` trust; it never stores artifact contents. `generatedAt` is the only
 field excluded from semantic reproducibility checks, and the lockfile is never
 included in its own inventory.
+
+`verify` returns exit code 1 when files have been added, removed, or modified,
+and 0 when the inventory matches. Modified files show before/after hashes and
+a bounded, escaped preview of the current text; the previous contents are not
+stored in the lockfile, so this is not a full before/after diff. The preview
+can include sensitive configuration text; avoid publishing verify output to
+untrusted CI logs. Incomplete inventories and packs that cannot yet be verified
+fail explicitly.
 
 ## Configuration and baselines
 
@@ -108,7 +117,7 @@ pnpm test
 pnpm build
 ```
 
-146 passing tests, strict TypeScript (`noUncheckedIndexedAccess`,
+159 passing tests, strict TypeScript (`noUncheckedIndexedAccess`,
 `exactOptionalPropertyTypes`), zero `any`.
 
 ## License

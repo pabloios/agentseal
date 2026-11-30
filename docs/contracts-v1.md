@@ -441,6 +441,10 @@ export interface LockVerifyResult {
   readonly entriesChecked: number;
 }
 
+`modified.diff` contains the before/after raw hashes and a bounded preview of
+current text with invisible/control characters escaped. Lockfiles do not store
+previous content, so the preview is not a full textual diff.
+
 // ───────────────────────────── Configuración ─────────────────────────────
 
 export interface Config {

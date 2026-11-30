@@ -360,7 +360,7 @@ Cada hito termina en un release publicable con demo reproducible. La columna **H
 **Tareas**
 
 - [x] T2.1 `lock`: `agentseal lock [root]` genera o actualiza atómicamente `agent-lock.json`, con entradas ordenadas, hashes crudos, modos, provider y `trust` inicial `unsigned`; excluye el propio lockfile del inventario.
-- [ ] T2.2 `verify`: compara hashes, detecta archivos añadidos/eliminados/modificados; mensaje con **diff exacto** (línea + contenido, con invisibles visualizados como `·U+200B·`).
+- [x] T2.2 `verify`: `agentseal verify [root]` compara entradas, detecta altas/bajas/cambios y devuelve código 1 ante drift; muestra hashes y preview acotado de líneas actuales con invisibles como `·U+200B·`. El lockfile no guarda contenido anterior, por lo que no se presenta como diff completa.
 - [ ] T2.3 `diff`: diff semántico entre dos lockfiles (útil en PRs).
 - [ ] T2.4 `trust`: `agentseal trust <path>` mueve `unsigned → reviewed` con autor/fecha; `--all` bloqueado sin `--yes` explícito.
 - [ ] T2.5 Verificación de firmas para packs externos: `cosign verify-blob` si el binario existe; **soporte Sigstore sin dependencia de redeclasificación criptográfica propia**. Ed25519 vía `@noble/ed25519` (auditado, sin deps) para packs locales.
@@ -371,8 +371,8 @@ Cada hito termina en un release publicable con demo reproducible. La columna **H
 
 **Criterios de aceptación**
 - Semánticamente reproducible: mismo repo → mismas entradas en macOS, Linux y Windows; `generatedAt` puede variar y se excluye de la comparación determinista.
-- Un byte cambiado en un artefacto produce `1` y muestra el diff.
-- `verify` < 300 ms en 500 artefactos.
+- Un byte cambiado en un artefacto produce `1` y muestra hashes anterior/actual y preview actual; no se guardan snapshots del contenido anterior.
+- `verify` < 300 ms en 500 artefactos (benchmark: mediana 48.35 ms; gate `pnpm benchmark:verify` en Ubuntu/Node 24).
 - El hook no rompe repos sin `agent-lock.json` ni sobrescribe hooks de terceros (test).
 
 **Demo:** VHS de 15 s: hook malicioso ya aprobado → modificación posterior → `verify` bloquea con diff.

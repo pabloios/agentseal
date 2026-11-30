@@ -213,7 +213,18 @@ export async function discover(options: DiscoverOptions): Promise<InventoryResul
   };
 }
 
-function buildSpecs(options: DiscoverOptions): readonly CompiledSpec[] {
+export function createArtifactPathMatcher(
+  options: Pick<DiscoverOptions, 'include' | 'exclude' | 'providers'> = {},
+): (path: string) => boolean {
+  const specs = buildSpecs(options);
+  const excludes = (options.exclude ?? []).map((glob) => picomatch(glob, GLOB_OPTIONS));
+  return (path) =>
+    !excludes.some((isExcluded) => isExcluded(path)) && specs.some((spec) => spec.matches(path));
+}
+
+function buildSpecs(
+  options: Pick<DiscoverOptions, 'include' | 'providers'>,
+): readonly CompiledSpec[] {
   const fromManifests = specsFor(options.providers);
   const fromInclude: SurfaceSpec[] = (options.include ?? []).map((glob) => ({
     glob,

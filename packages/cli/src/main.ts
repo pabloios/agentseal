@@ -21,6 +21,7 @@ import {
 import { parseArgs, resolveScanOptions, usage, type ParsedArgs } from './args.js';
 import { createLock } from './lock.js';
 import { renderHuman, toJsonReport } from './render.js';
+import { verifyLock } from './verify.js';
 import { TOOL_NAME, VERSION } from './version.js';
 
 async function main(argv: readonly string[]): Promise<number> {
@@ -46,6 +47,32 @@ async function main(argv: readonly string[]): Promise<number> {
       const lockfile = await createLock(parsed.root ?? process.cwd());
       process.stdout.write(`wrote ${lockfile.entries.length} entries to agent-lock.json\n`);
       return EXIT.ok;
+    }
+    if (parsed.command === 'verify') {
+      const result = await verifyLock(parsed.root ?? process.cwd());
+      if (result.ok) {
+        process.stdout.write(`verified ${result.entriesChecked} entries in ${result.path}\n`);
+        return EXIT.ok;
+      }
+
+      process.stdout.write(`verification failed: ${result.changes.length} change(s)\n`);
+      for (const change of result.changes) {
+        switch (change.type) {
+          case 'added':
+            process.stdout.write(`ADDED ${JSON.stringify(change.path)} sha256=${change.after}\n`);
+            break;
+          case 'removed':
+            process.stdout.write(`REMOVED ${JSON.stringify(change.path)} sha256=${change.before}\n`);
+            break;
+          case 'modified':
+            process.stdout.write(`MODIFIED ${JSON.stringify(change.path)}\n${change.diff}\n`);
+            break;
+          case 'untrusted':
+            process.stdout.write(`UNTRUSTED ${JSON.stringify(change.path)} ${change.trust}\n`);
+            break;
+        }
+      }
+      return EXIT.findings;
     }
 
     const startedAt = new Date();

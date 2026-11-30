@@ -49,6 +49,10 @@ jobs:
         if: matrix.os == 'ubuntu-latest' && matrix.node == 24
         run: pnpm benchmark:inventory
 
+      - name: Lockfile verification performance budget
+        if: matrix.os == 'ubuntu-latest' && matrix.node == 24
+        run: pnpm benchmark:verify
+
       - name: Unicode retained heap budget
         if: matrix.os == 'ubuntu-latest' && matrix.node == 24
         run: pnpm benchmark:unicode-memory

@@ -11,6 +11,12 @@ describe('scan arguments and configuration', () => {
     expect(() => parseArgs(['lock', 'one', 'two'])).toThrow(UsageError);
   });
 
+  it('parses the verify command with an optional root', () => {
+    expect(parseArgs(['verify', 'fixture'])).toEqual({ command: 'verify', root: 'fixture' });
+    expect(parseArgs(['verify'])).toEqual({ command: 'verify', root: undefined });
+    expect(() => parseArgs(['verify', 'one', 'two'])).toThrow(UsageError);
+  });
+
   it('parses quiet mode independently from JSON output', () => {
     const parsed = parseArgs(['scan', '--quiet', '--json']);
 
