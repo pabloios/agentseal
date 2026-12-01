@@ -7,27 +7,34 @@ import {
   EnvironmentError,
   loadConfig,
   loadLockfile,
+  loadPackSignatureFiles,
+  readPackBlob,
+  readPackBundle,
   resolveRoot,
+  sha256Hex,
+  UsageError,
+  verifyEd25519,
   type LockChange,
   type LockEntry,
+  type LockPack,
   type LockVerifyResult,
 } from '@agentseal/core';
+import { verifySigstoreBlob, type SigstoreBlobInput } from './cosign.js';
 
 const LOCKFILE_NAME = 'agent-lock.json';
 const MAX_PREVIEW_LINES = 40;
 const MAX_PREVIEW_CHARS = 4096;
 const MAX_PREVIEW_LINE_CHARS = 300;
 
-export async function verifyLock(rootPath: string): Promise<LockVerifyResult> {
+export async function verifyLock(
+  rootPath: string,
+  trustPolicyPath?: string,
+  sigstoreVerifier: (input: SigstoreBlobInput) => Promise<boolean> = verifySigstoreBlob,
+): Promise<LockVerifyResult> {
   const root = await resolveRoot(rootPath);
   const config = await loadConfig(root);
   const lockfile = await loadLockfile(join(root, LOCKFILE_NAME));
-  if (lockfile.packs.length > 0) {
-    throw new EnvironmentError(
-      'VERIFY_UNSUPPORTED_PACKS',
-      'lockfile contains packs whose signatures are not yet verified',
-    );
-  }
+  const packInputs = await loadPackSignatureFiles(root, lockfile.packs, trustPolicyPath);
   const inventory = await discover({
     root,
     include: config.artifacts.include,
@@ -87,17 +94,106 @@ export async function verifyLock(rootPath: string): Promise<LockVerifyResult> {
     }
   }
 
+  for (const packChange of await verifyPacks(root, lockfile.packs, packInputs, sigstoreVerifier)) {
+    changes.push(packChange);
+  }
+
   changes.sort(
-    (a, b) =>
-      Buffer.compare(Buffer.from(a.path, 'utf8'), Buffer.from(b.path, 'utf8')) ||
-      a.type.localeCompare(b.type),
+    (a, b) => {
+      const aIsPack = a.type.startsWith('pack-');
+      const bIsPack = b.type.startsWith('pack-');
+      if (aIsPack !== bIsPack) return aIsPack ? 1 : -1;
+      const aName = 'path' in a ? a.path : a.name;
+      const bName = 'path' in b ? b.path : b.name;
+      return (
+        Buffer.compare(Buffer.from(aName, 'utf8'), Buffer.from(bName, 'utf8')) ||
+        a.type.localeCompare(b.type)
+      );
+    },
   );
   return {
     path: LOCKFILE_NAME,
     ok: changes.length === 0,
     changes,
     entriesChecked: lockfile.entries.length,
+    packsChecked: lockfile.packs.length,
   };
+}
+
+async function verifyPacks(
+  root: string,
+  packs: readonly LockPack[],
+  inputs: Awaited<ReturnType<typeof loadPackSignatureFiles>>,
+  sigstoreVerifier: (input: SigstoreBlobInput) => Promise<boolean>,
+): Promise<LockChange[]> {
+  if (packs.length === 0) return [];
+  const policy = inputs.policy;
+  if (policy === undefined) {
+    throw new UsageError('PACK_TRUST_POLICY_REQUIRED', 'a trust policy is required for packs');
+  }
+  const sidecarRecords = new Map((inputs.sidecar?.packs ?? []).map((record) => [record.name, record]));
+  const keys = new Map(policy.ed25519Keys.map((key) => [key.id, key]));
+  const sigstoreRules = new Map(policy.sigstore.map((rule) => [rule.pack, rule]));
+  const changes: LockChange[] = [];
+
+  for (const pack of packs) {
+    const record = sidecarRecords.get(pack.name);
+    if (record === undefined) {
+      changes.push({ type: 'pack-untrusted', name: pack.name });
+      continue;
+    }
+
+    const blob = await readPackBlob(root, record.path);
+    if (blob === undefined) {
+      changes.push({ type: 'pack-missing', name: pack.name });
+      continue;
+    }
+    const actualDigest = sha256Hex(blob);
+    if (actualDigest !== pack.sha256) {
+      changes.push({
+        type: 'pack-modified',
+        name: pack.name,
+        before: pack.sha256,
+        after: actualDigest,
+      });
+      continue;
+    }
+    if (record.signature === undefined) {
+      changes.push({ type: 'pack-untrusted', name: pack.name });
+      continue;
+    }
+
+    let trusted: boolean;
+    if (record.signature.type === 'ed25519') {
+      const key = keys.get(record.signature.keyId);
+      if (key === undefined) {
+        throw new UsageError(
+          'PACK_TRUST_POLICY_KEY_MISSING',
+          `trust policy does not contain Ed25519 key "${record.signature.keyId}"`,
+        );
+      }
+      trusted = verifyEd25519(blob, record.signature, key);
+    } else {
+      const rule = sigstoreRules.get(pack.name);
+      if (rule === undefined || inputs.sigstoreTrustedRootBytes === undefined) {
+        throw new UsageError(
+          'PACK_TRUST_POLICY_IDENTITY_MISSING',
+          `trust policy does not authorize Sigstore pack "${pack.name}"`,
+        );
+      }
+      const bundle = await readPackBundle(root, record.signature.bundlePath);
+      trusted = await sigstoreVerifier({
+        blob,
+        bundle,
+        trustedRoot: inputs.sigstoreTrustedRootBytes,
+        certificateIdentity: rule.certificateIdentity,
+        oidcIssuer: rule.oidcIssuer,
+      });
+    }
+
+    if (!trusted) changes.push({ type: 'pack-untrusted', name: pack.name });
+  }
+  return changes;
 }
 
 function entryChanged(before: LockEntry, after: LockEntry): boolean {

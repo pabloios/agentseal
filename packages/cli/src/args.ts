@@ -32,6 +32,7 @@ export interface LockArgs {
 export interface VerifyArgs {
   readonly command: 'verify';
   readonly root: string | undefined;
+  readonly trustPolicy: string | undefined;
 }
 
 export interface DiffArgs {
@@ -63,7 +64,7 @@ const USAGE = `agentseal — provenance and audit for AI agent configuration sur
 Usage:
   agentseal scan [root] [options]
   agentseal lock [root]
-  agentseal verify [root]
+  agentseal verify [root] [--trust-policy <path>]
   agentseal diff <before-lockfile> <after-lockfile>
   agentseal trust <path>
   agentseal trust --all --yes
@@ -89,6 +90,7 @@ Options:
   --max-files <n>        Maximum number of matched files (default 5000)
   --max-depth <n>        Maximum directory depth (default 12)
   --max-file-bytes <n>   Maximum size per file (default 1048576)
+  --trust-policy <path> Explicit pack verification trust policy
   -h, --help             Show this help
   -v, --version          Show version
 
@@ -115,7 +117,7 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
     return parseLockArgs(rest);
   }
   if (command === 'verify') {
-    return parseRootCommand('verify', rest);
+    return parseVerifyArgs(rest);
   }
   if (command === 'diff') {
     return parseDiffArgs(rest);
@@ -281,7 +283,10 @@ function parseTrustArgs(argv: readonly string[]): ParsedArgs {
   return { command: 'trust', target: { kind: 'path', path } };
 }
 
-function parseRootCommand(command: 'lock' | 'verify', argv: readonly string[]): ParsedArgs {
+function parseRootCommand(
+  command: 'lock',
+  argv: readonly string[],
+): LockArgs | { readonly command: 'help' } {
   let root: string | undefined;
   for (const arg of argv) {
     if (arg === '-h' || arg === '--help') return { command: 'help' };
@@ -294,6 +299,35 @@ function parseRootCommand(command: 'lock' | 'verify', argv: readonly string[]): 
     root = arg;
   }
   return { command, root };
+}
+
+function parseVerifyArgs(argv: readonly string[]): VerifyArgs | { readonly command: 'help' } {
+  let root: string | undefined;
+  let trustPolicy: string | undefined;
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index];
+    if (arg === undefined) continue;
+    if (arg === '-h' || arg === '--help') return { command: 'help' };
+    if (arg === '--trust-policy') {
+      if (trustPolicy !== undefined) {
+        throw new UsageError('DUPLICATE_FLAG', 'duplicate flag: --trust-policy');
+      }
+      const value = requireValue(argv, ++index, '--trust-policy');
+      if (value === '' || value.includes('\0')) {
+        throw new UsageError('INVALID_VALUE', '--trust-policy requires a valid path');
+      }
+      trustPolicy = value;
+      continue;
+    }
+    if (arg.startsWith('-')) {
+      throw new UsageError('UNKNOWN_FLAG', `unknown flag: ${arg}`);
+    }
+    if (root !== undefined) {
+      throw new UsageError('EXTRA_ARGUMENT', `unexpected extra argument: ${arg}`);
+    }
+    root = arg;
+  }
+  return { command: 'verify', root, trustPolicy };
 }
 
 export interface ResolvedScanOptions {

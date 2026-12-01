@@ -91,4 +91,12 @@ describe('loadPackSignatureFiles', () => {
     await expect(readPackBlob(project.root, 'packs/missing.tar')).resolves.toBeUndefined();
     await expect(readPackBlob(project.root, 'linked/pack.tar')).rejects.toThrow(/symlinks/);
   });
+
+  it('rejects a non-string pack path at runtime', async () => {
+    project = await tempProject();
+
+    await expect(readPackBlob(project.root, null as never)).rejects.toThrow(
+      /normalized and relative/,
+    );
+  });
 });

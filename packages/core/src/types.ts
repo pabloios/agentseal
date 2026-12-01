@@ -594,13 +594,22 @@ export type LockChange =
     }
   | { readonly type: 'added'; readonly path: string; readonly after: string }
   | { readonly type: 'removed'; readonly path: string; readonly before: string }
-  | { readonly type: 'untrusted'; readonly path: string; readonly trust: LockEntry['trust'] };
+  | { readonly type: 'untrusted'; readonly path: string; readonly trust: LockEntry['trust'] }
+  | {
+      readonly type: 'pack-modified';
+      readonly name: string;
+      readonly before: string;
+      readonly after: string;
+    }
+  | { readonly type: 'pack-missing'; readonly name: string }
+  | { readonly type: 'pack-untrusted'; readonly name: string };
 
 export interface LockVerifyResult {
   readonly path: string;
   readonly ok: boolean;
   readonly changes: readonly LockChange[];
   readonly entriesChecked: number;
+  readonly packsChecked: number;
 }
 
 // ────────────────────────────── Configuration ──────────────────────────────

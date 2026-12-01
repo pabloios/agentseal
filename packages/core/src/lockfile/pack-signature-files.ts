@@ -181,6 +181,7 @@ async function readRelativeFile(
 
 function validateRelativePath(path: string, description: string): string[] {
   if (
+    typeof path !== 'string' ||
     path === '' ||
     path.length > 4096 ||
     path.includes('\0') ||

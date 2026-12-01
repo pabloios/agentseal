@@ -51,9 +51,15 @@ async function main(argv: readonly string[]): Promise<number> {
       return EXIT.ok;
     }
     if (parsed.command === 'verify') {
-      const result = await verifyLock(parsed.root ?? process.cwd());
+      const result = await verifyLock(
+        parsed.root ?? process.cwd(),
+        parsed.trustPolicy,
+      );
       if (result.ok) {
-        process.stdout.write(`verified ${result.entriesChecked} entries in ${result.path}\n`);
+        const packs = result.packsChecked === 0 ? '' : ` and ${result.packsChecked} packs`;
+        process.stdout.write(
+          `verified ${result.entriesChecked} entries${packs} in ${result.path}\n`,
+        );
         return EXIT.ok;
       }
 
@@ -71,6 +77,17 @@ async function main(argv: readonly string[]): Promise<number> {
             break;
           case 'untrusted':
             process.stdout.write(`UNTRUSTED ${JSON.stringify(change.path)} ${change.trust}\n`);
+            break;
+          case 'pack-modified':
+            process.stdout.write(
+              `PACK MODIFIED ${JSON.stringify(change.name)} sha256=${change.before} -> ${change.after}\n`,
+            );
+            break;
+          case 'pack-missing':
+            process.stdout.write(`PACK MISSING ${JSON.stringify(change.name)}\n`);
+            break;
+          case 'pack-untrusted':
+            process.stdout.write(`PACK UNTRUSTED ${JSON.stringify(change.name)}\n`);
             break;
         }
       }

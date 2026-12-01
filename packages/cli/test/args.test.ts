@@ -12,9 +12,34 @@ describe('CLI arguments and configuration', () => {
   });
 
   it('parses the verify command with an optional root', () => {
-    expect(parseArgs(['verify', 'fixture'])).toEqual({ command: 'verify', root: 'fixture' });
-    expect(parseArgs(['verify'])).toEqual({ command: 'verify', root: undefined });
+    expect(parseArgs(['verify', 'fixture'])).toEqual({
+      command: 'verify',
+      root: 'fixture',
+      trustPolicy: undefined,
+    });
+    expect(parseArgs(['verify'])).toEqual({
+      command: 'verify',
+      root: undefined,
+      trustPolicy: undefined,
+    });
     expect(() => parseArgs(['verify', 'one', 'two'])).toThrow(UsageError);
+  });
+
+  it('parses the explicit trust policy before or after the optional root', () => {
+    expect(parseArgs(['verify', '--trust-policy', 'policy.json', 'fixture'])).toEqual({
+      command: 'verify',
+      root: 'fixture',
+      trustPolicy: 'policy.json',
+    });
+    expect(parseArgs(['verify', 'fixture', '--trust-policy', 'policy.json'])).toEqual({
+      command: 'verify',
+      root: 'fixture',
+      trustPolicy: 'policy.json',
+    });
+    expect(() => parseArgs(['verify', '--trust-policy'])).toThrow(UsageError);
+    expect(() => parseArgs(['verify', '--trust-policy', 'one', '--trust-policy', 'two'])).toThrow(
+      UsageError,
+    );
   });
 
   it('parses diff with exactly two lockfile paths', () => {

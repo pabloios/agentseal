@@ -32,6 +32,15 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
 
+      - name: Install Cosign v3.1.6
+        if: matrix.os == 'ubuntu-latest' && matrix.node == 24
+        run: |
+          curl -fsSL https://github.com/sigstore/cosign/releases/download/v3.1.6/cosign-linux-amd64 -o "$RUNNER_TEMP/cosign"
+          printf '%s  %s\n' '318a99ade4156a0c4113aa983b46c0a0830fa7896a096c63121ee47b610a94c6' "$RUNNER_TEMP/cosign" | sha256sum --check
+          chmod +x "$RUNNER_TEMP/cosign"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/cosign" version
+
       - name: Typecheck
         run: pnpm typecheck
 
