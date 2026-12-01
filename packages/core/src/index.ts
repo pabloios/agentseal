@@ -80,3 +80,9 @@ export {
   type PackTrustPolicy,
   type SigstoreTrustRule,
 } from './lockfile/pack-signatures.js';
+export {
+  loadPackSignatureFiles,
+  readPackBlob,
+  readPackBundle,
+  type PackSignatureFiles,
+} from './lockfile/pack-signature-files.js';
