@@ -1172,6 +1172,26 @@ La llamada Sigstore usa `cosign verify-blob <blob> --bundle <bundle> --trusted-r
 
 Fuentes técnicas para implementar el contrato: [Node.js `crypto.verify`](https://nodejs.org/docs/latest-v22.x/api/crypto.html#cryptoverifyalgorithm-data-key-signature), [Sigstore `verify-blob`](https://docs.sigstore.dev/cosign/verifying/verify/), [flags de verificación de Cosign v3.1.6](https://github.com/sigstore/cosign/blob/v3.1.6/cmd/cosign/cli/options/verify.go), [carga de trusted root en Cosign v3.1.6](https://github.com/sigstore/cosign/blob/v3.1.6/cmd/cosign/cli/verify/common.go) y [release Cosign v3.1.6](https://github.com/sigstore/cosign/releases/tag/v3.1.6).
 
+### 7.2 Hook Git `post-checkout` (T2.6)
+
+- `agentseal hooks install` requiere ejecutarse dentro de un repositorio Git e instala el hook en la ruta efectiva de `git rev-parse --git-path hooks/post-checkout`, respetando `core.hooksPath`.
+- El instalador crea un hook nuevo o inserta un bloque administrado después del shebang de un hook de shell existente. Conserva el resto del script, actualiza el bloque sin duplicarlo y rechaza symlinks, archivos no regulares, scripts no UTF-8 o shebangs que no sean `sh`/`bash`.
+- El bloque solo ejecuta `agentseal verify .` al cambiar de rama (`post-checkout` recibe `1` como tercer argumento) y cuando `agent-lock.json` existe en la raíz del worktree. Los checkouts de archivos y repositorios sin lockfile no producen salida ni ejecutan la verificación.
+- La salida normal de `verify` se oculta. Si la verificación falla, el hook muestra una advertencia y una indicación sobre `--trust-policy`; siempre devuelve éxito para no bloquear el checkout. La política de confianza no se descubre ni se guarda automáticamente.
+
+### 7.3 Salida CI de `verify` (T2.7)
+
+- `agentseal verify [root] --ci [--trust-policy <path>]` acepta `--ci` antes o después de la raíz y conserva los códigos públicos `0`, `1`, `2` y `3`.
+- En resultados normales, limpia o con drift, el hook escribe un único objeto JSON en stdout: `schemaVersion`, `lockfile`, `ok`, `entriesChecked`, `packsChecked` y `changes`.
+- En errores de uso o entorno, escribe en stdout el mismo objeto raíz con `ok: false` y `error: { code, message, exitCode }`. No mezcla texto humano con este objeto.
+- Sin `--ci`, `verify` conserva su salida humana actual. `--ci` no cambia la semántica de resolución de la raíz, la política de confianza ni el lockfile.
+
+### 7.4 Prueba de mutación posterior al lock (T2.8)
+
+- La prueba de reinicio bloquea una superficie real `.claude/settings.json`, genera `agent-lock.json`, verifica una primera vez limpia y luego ejecuta una escritura externa desde un proceso hijo separado.
+- Después de la mutación, una nueva llamada a `verifyLock` debe informar `modified` para `.claude/settings.json` y salir con `ok: false`.
+- Esta prueba de integración valida la frontera del lockfile frente a cambios posteriores. El sandbox conductual completo, su aislamiento de contenedor y su captura de trazas pertenecen al Hito 3; T2.8 no implica que el sandbox esté implementado todavía.
+
 ---
 
 ## 8. Generación, drift y consumo cruzado

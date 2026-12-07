@@ -16,11 +16,13 @@ describe('CLI arguments and configuration', () => {
       command: 'verify',
       root: 'fixture',
       trustPolicy: undefined,
+      ci: false,
     });
     expect(parseArgs(['verify'])).toEqual({
       command: 'verify',
       root: undefined,
       trustPolicy: undefined,
+      ci: false,
     });
     expect(() => parseArgs(['verify', 'one', 'two'])).toThrow(UsageError);
   });
@@ -30,16 +32,40 @@ describe('CLI arguments and configuration', () => {
       command: 'verify',
       root: 'fixture',
       trustPolicy: 'policy.json',
+      ci: false,
     });
     expect(parseArgs(['verify', 'fixture', '--trust-policy', 'policy.json'])).toEqual({
       command: 'verify',
       root: 'fixture',
       trustPolicy: 'policy.json',
+      ci: false,
     });
     expect(() => parseArgs(['verify', '--trust-policy'])).toThrow(UsageError);
     expect(() => parseArgs(['verify', '--trust-policy', 'one', '--trust-policy', 'two'])).toThrow(
       UsageError,
     );
+  });
+
+  it('parses verify --ci before or after the optional root', () => {
+    expect(parseArgs(['verify', '--ci', 'fixture'])).toEqual({
+      command: 'verify',
+      root: 'fixture',
+      trustPolicy: undefined,
+      ci: true,
+    });
+    expect(parseArgs(['verify', 'fixture', '--ci'])).toEqual({
+      command: 'verify',
+      root: 'fixture',
+      trustPolicy: undefined,
+      ci: true,
+    });
+    expect(parseArgs(['verify', '--ci', '--trust-policy', 'policy.json'])).toEqual({
+      command: 'verify',
+      root: undefined,
+      trustPolicy: 'policy.json',
+      ci: true,
+    });
+    expect(() => parseArgs(['verify', '--ci', '--ci'])).toThrow(UsageError);
   });
 
   it('parses diff with exactly two lockfile paths', () => {
@@ -51,6 +77,16 @@ describe('CLI arguments and configuration', () => {
     expect(parseArgs(['diff', '--help'])).toEqual({ command: 'help' });
     expect(() => parseArgs(['diff', 'before.json'])).toThrow(UsageError);
     expect(() => parseArgs(['diff', 'before.json', 'after.json', 'extra'])).toThrow(UsageError);
+  });
+
+  it('parses only the hooks install subcommand', () => {
+    expect(parseArgs(['hooks', 'install'])).toEqual({
+      command: 'hooks',
+      action: 'install',
+    });
+    expect(parseArgs(['hooks', '--help'])).toEqual({ command: 'help' });
+    expect(() => parseArgs(['hooks'])).toThrow(UsageError);
+    expect(() => parseArgs(['hooks', 'install', 'extra'])).toThrow(UsageError);
   });
 
   it('requires explicit confirmation before trusting all unsigned entries', () => {

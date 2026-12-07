@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import {
   EXIT,
+  EnvironmentError,
   RuleError,
   UsageError,
   buildReport,
@@ -20,6 +21,8 @@ import {
 } from '@agentseal/core';
 import { parseArgs, resolveScanOptions, usage, type ParsedArgs } from './args.js';
 import { diffLockfilesAtPaths, renderLockDiff } from './diff.js';
+import { renderVerifyCiErrorJson, renderVerifyCiJson } from './ci.js';
+import { installPostCheckoutHook } from './hooks.js';
 import { createLock } from './lock.js';
 import { renderHuman, toJsonReport } from './render.js';
 import { trustLock } from './trust.js';
@@ -31,6 +34,16 @@ async function main(argv: readonly string[]): Promise<number> {
   try {
     parsed = parseArgs(argv);
   } catch (error) {
+    if (argv[0] === 'verify' && argv.includes('--ci')) {
+      const exitCode = exitCodeFor(error);
+      const code =
+        error instanceof UsageError || error instanceof EnvironmentError
+          ? error.code
+          : 'INTERNAL_ERROR';
+      const message = error instanceof Error ? error.message : String(error);
+      process.stdout.write(renderVerifyCiErrorJson({ code, message, exitCode: exitCode as 2 | 3 }));
+      return exitCode;
+    }
     process.stderr.write(`${describeError(error)}\n\n${usage()}`);
     return exitCodeFor(error);
   }
@@ -55,6 +68,10 @@ async function main(argv: readonly string[]): Promise<number> {
         parsed.root ?? process.cwd(),
         parsed.trustPolicy,
       );
+      if (parsed.ci) {
+        process.stdout.write(renderVerifyCiJson(result));
+        return result.ok ? EXIT.ok : EXIT.findings;
+      }
       if (result.ok) {
         const packs = result.packsChecked === 0 ? '' : ` and ${result.packsChecked} packs`;
         process.stdout.write(
@@ -111,6 +128,15 @@ async function main(argv: readonly string[]): Promise<number> {
       }
       return EXIT.ok;
     }
+    if (parsed.command === 'hooks') {
+      const cliEntry = process.argv[1];
+      if (cliEntry === undefined) throw new Error('unable to resolve the AgentSeal CLI entry point');
+      const result = await installPostCheckoutHook(process.cwd(), process.execPath, cliEntry);
+      process.stdout.write(
+        `${result.changed ? 'installed' : 'already installed'} advisory post-checkout hook at ${result.path}\n`,
+      );
+      return EXIT.ok;
+    }
 
     const startedAt = new Date();
     const root = await resolveRoot(parsed.root ?? (await defaultRoot()));
@@ -153,6 +179,16 @@ async function main(argv: readonly string[]): Promise<number> {
 
     return failsAt(evaluation.findings, options.failOn) ? EXIT.findings : EXIT.ok;
   } catch (error) {
+    if (parsed.command === 'verify' && parsed.ci) {
+      const exitCode = exitCodeFor(error);
+      const code =
+        error instanceof UsageError || error instanceof EnvironmentError
+          ? error.code
+          : 'INTERNAL_ERROR';
+      const message = error instanceof Error ? error.message : String(error);
+      process.stdout.write(renderVerifyCiErrorJson({ code, message, exitCode: exitCode as 2 | 3 }));
+      return exitCode;
+    }
     if (error instanceof RuleError) {
       process.stderr.write(`${error.toString()}\n`);
       return EXIT.usage;

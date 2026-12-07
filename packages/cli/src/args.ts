@@ -33,6 +33,7 @@ export interface VerifyArgs {
   readonly command: 'verify';
   readonly root: string | undefined;
   readonly trustPolicy: string | undefined;
+  readonly ci: boolean;
 }
 
 export interface DiffArgs {
@@ -50,12 +51,18 @@ export interface TrustArgs {
   readonly target: TrustTarget;
 }
 
+export interface HooksArgs {
+  readonly command: 'hooks';
+  readonly action: 'install';
+}
+
 export type ParsedArgs =
   | ScanArgs
   | LockArgs
   | VerifyArgs
   | DiffArgs
   | TrustArgs
+  | HooksArgs
   | { readonly command: 'help' }
   | { readonly command: 'version' };
 
@@ -65,9 +72,11 @@ Usage:
   agentseal scan [root] [options]
   agentseal lock [root]
   agentseal verify [root] [--trust-policy <path>]
+  agentseal verify [root] [--ci] [--trust-policy <path>]
   agentseal diff <before-lockfile> <after-lockfile>
   agentseal trust <path>
   agentseal trust --all --yes
+  agentseal hooks install
 
 Commands:
   lock [root]            Generate or refresh agent-lock.json
@@ -75,6 +84,7 @@ Commands:
   diff <before> <after>  Compare two lockfiles semantically
   trust <path>           Mark one unsigned entry as reviewed
   trust --all --yes      Mark all unsigned entries as reviewed
+  hooks install          Install an advisory post-checkout verification hook
 
 Options:
   --json                 Machine readable output (schemaVersion 1)
@@ -91,6 +101,7 @@ Options:
   --max-depth <n>        Maximum directory depth (default 12)
   --max-file-bytes <n>   Maximum size per file (default 1048576)
   --trust-policy <path> Explicit pack verification trust policy
+  --ci                   Emit a machine-readable verification result on stdout
   -h, --help             Show this help
   -v, --version          Show version
 
@@ -124,6 +135,9 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
   }
   if (command === 'trust') {
     return parseTrustArgs(rest);
+  }
+  if (command === 'hooks') {
+    return parseHooksArgs(rest);
   }
   if (command !== 'scan') {
     throw new UsageError('UNKNOWN_COMMAND', `unknown command: ${command}`);
@@ -283,6 +297,14 @@ function parseTrustArgs(argv: readonly string[]): ParsedArgs {
   return { command: 'trust', target: { kind: 'path', path } };
 }
 
+function parseHooksArgs(argv: readonly string[]): HooksArgs | { readonly command: 'help' } {
+  if (argv.includes('-h') || argv.includes('--help')) return { command: 'help' };
+  if (argv.length !== 1 || argv[0] !== 'install') {
+    throw new UsageError('INVALID_ARGUMENT', 'hooks requires the install subcommand');
+  }
+  return { command: 'hooks', action: 'install' };
+}
+
 function parseRootCommand(
   command: 'lock',
   argv: readonly string[],
@@ -304,10 +326,18 @@ function parseRootCommand(
 function parseVerifyArgs(argv: readonly string[]): VerifyArgs | { readonly command: 'help' } {
   let root: string | undefined;
   let trustPolicy: string | undefined;
+  let ci = false;
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     if (arg === undefined) continue;
     if (arg === '-h' || arg === '--help') return { command: 'help' };
+    if (arg === '--ci') {
+      if (ci) {
+        throw new UsageError('DUPLICATE_FLAG', 'duplicate flag: --ci');
+      }
+      ci = true;
+      continue;
+    }
     if (arg === '--trust-policy') {
       if (trustPolicy !== undefined) {
         throw new UsageError('DUPLICATE_FLAG', 'duplicate flag: --trust-policy');
@@ -327,7 +357,7 @@ function parseVerifyArgs(argv: readonly string[]): VerifyArgs | { readonly comma
     }
     root = arg;
   }
-  return { command: 'verify', root, trustPolicy };
+  return { command: 'verify', root, trustPolicy, ci };
 }
 
 export interface ResolvedScanOptions {

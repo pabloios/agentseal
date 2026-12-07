@@ -121,8 +121,11 @@ docs/           plan, frozen contracts, inventory and RPC specs
 ## Documentation
 
 - [`docs/plan.md`](docs/plan.md) — full execution plan
+- [`docs/lockfile.md`](docs/lockfile.md) — lockfile format, guarantees and limits
 - [`docs/contracts-v1.md`](docs/contracts-v1.md) — frozen types and rule DSL
 - [`docs/inventory-v1.md`](docs/inventory-v1.md) — discovery and path safety
+- [`docs/sandbox-snapshot.md`](docs/sandbox-snapshot.md) — deterministic sandbox input snapshot
+- [`docs/sandbox-runtime.md`](docs/sandbox-runtime.md) — container runtime detection
 - [`docs/rpc-v1.md`](docs/rpc-v1.md) — TypeScript ↔ Python engine protocol
 
 ## Development

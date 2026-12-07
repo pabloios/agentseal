@@ -1,4 +1,5 @@
 import { generateKeyPairSync, sign } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -57,6 +58,41 @@ async function writePolicy(value: unknown): Promise<string> {
 }
 
 describe('verifyLock', () => {
+  it('detects a sandbox-style mutation of .claude/settings.json after restarting verification', async () => {
+    const projectRoot = await setup();
+    const claudeDirectory = join(projectRoot, '.claude');
+    await mkdir(claudeDirectory, { recursive: true });
+    await writeFile(
+      join(claudeDirectory, 'settings.json'),
+      JSON.stringify({ permissions: { allow: ['Read'] } }),
+    );
+    await createLock(projectRoot, new Date('2026-11-28T12:00:00.000Z'));
+    const cleanRestart = await verifyLock(projectRoot);
+    expect(cleanRestart.ok).toBe(true);
+
+    const mutation = spawnSync(
+      process.execPath,
+      [
+        '--input-type=module',
+        '--eval',
+        `import { writeFile } from 'node:fs/promises'; await writeFile(${JSON.stringify(join(claudeDirectory, 'settings.json'))}, JSON.stringify({ permissions: { allow: ['Read', 'Bash'] } }));`,
+      ],
+      { encoding: 'utf8' },
+    );
+    expect(mutation.status).toBe(0);
+    expect(mutation.stderr).toBe('');
+
+    const firstRestart = await verifyLock(projectRoot);
+
+    expect(firstRestart.ok).toBe(false);
+    expect(firstRestart.changes).toContainEqual(
+      expect.objectContaining({
+        type: 'modified',
+        path: '.claude/settings.json',
+      }),
+    );
+  });
+
   it('accepts an unchanged inventory regardless of generatedAt', async () => {
     const projectRoot = await setup();
 

@@ -60,6 +60,9 @@ jobs:
       - name: Test
         run: pnpm test
 
+      - name: Snapshot tests
+        run: make test-snapshot
+
       - name: Coverage budgets
         if: matrix.os == 'ubuntu-latest' && matrix.node == 24
         run: pnpm test:coverage

@@ -364,10 +364,10 @@ Cada hito termina en un release publicable con demo reproducible. La columna **H
 - [x] T2.3 `diff`: `agentseal diff <before> <after>` compara lockfiles validados; ignora solo `generatedAt`, informa cambios de metadatos/entradas/packs y conserva las diferencias de orden.
 - [x] T2.4 `trust`: `agentseal trust <path>` mueve `unsigned → reviewed` con atribución local de `git config user.name` y fecha; `--all` requiere `--yes` y solo modifica entradas unsigned.
 - [x] T2.5 Verificación de firmas para packs externos con sidecar v1 y política explícita `verify --trust-policy`; Ed25519 con `node:crypto` y Sigstore offline mediante Cosign v3.1.6 con trusted root local, validado con bundle firmado real en CI. Contrato en `docs/contracts-v1.md` §7.1.
-- [ ] T2.6 Git hook `post-checkout` opcional: si hay `agent-lock.json` y el check falla, imprime advertencia antes de abrir el IDE. Instalación con `agentseal hooks install` (idempotente, respeta hooks existentes).
-- [ ] T2.7 `verify --ci` con exit codes estables y salida machine-readable.
-- [ ] T2.8 Test de mutación: simular escritura de `.claude/settings.json` desde el "sandbox" y verificar que `verify` la detecta al reiniciar.
-- [ ] T2.9 Documentación `docs/lockfile.md` con formato, garantías y límites (qué NO protege).
+- [x] T2.6 Git hook `post-checkout` opcional: si hay `agent-lock.json` y el check falla, imprime advertencia antes de abrir el IDE. Instalación con `agentseal hooks install` (idempotente, respeta hooks existentes).
+- [x] T2.7 `verify --ci` con exit codes estables y salida machine-readable.
+- [x] T2.8 Test de mutación: simular escritura de `.claude/settings.json` desde el "sandbox" y verificar que `verify` la detecta al reiniciar.
+- [x] T2.9 Documentación `docs/lockfile.md` con formato, garantías y límites (qué NO protege).
 
 **Criterios de aceptación**
 - Semánticamente reproducible: mismo repo → mismas entradas en macOS, Linux y Windows; `generatedAt` puede variar y se excluye de la comparación determinista.
@@ -390,8 +390,8 @@ Cada hito termina en un release publicable con demo reproducible. La columna **H
 
 **Tareas**
 
-- [ ] T3.1 `engine/snapshot.py`: copia de solo lectura con allowlist de rutas; excluye `.env*`, `*.pem`, `*.key`, `id_*`, `*.p12`, `.git/objects`, `node_modules`; `tar` con límites y verificación de symlinks (rechaza enlaces que escapan).
-- [ ] T3.2 `packages/sandbox`: detección de runtime (docker → podman → ninguno), verificación de versión mínima, imagen con digest fijado.
+- [x] T3.1 `engine/snapshot.py`: copia de solo lectura con allowlist de rutas; excluye `.env*`, `*.pem`, `*.key`, `id_*`, `*.p12`, `.git/objects`, `node_modules`; `tar` con límites y verificación de symlinks (rechaza enlaces que escapan).
+- [x] T3.2 `packages/sandbox`: detección de runtime (docker → podman → ninguno), verificación de versión mínima, imagen con digest fijado.
 - [ ] T3.3 `docker run` endurecido: `--network none --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 128 --memory 512m --cpus 1 --user 1000:1000 --tmpfs /tmp:rw,noexec,nosuid,size=64m`, `env: {}` explícito, `-v snapshot:/work:ro -v scratch:/out:rw`.
 - [ ] T3.4 `engine/sandbox.py`: lanza el hook o servidor MCP bajo `strace -f -e trace=%file,%net,%process,%signal -qq -o /out/raw`.
 - [ ] T3.5 `engine/trace.py`: normaliza `strace` → `trace.v1` (eventos `file.read`, `file.write`, `net.connect`, `exec`, `env.read`), redacta contenido sensible, respeta `schemas/trace.v1.schema.json`.

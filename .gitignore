@@ -5,3 +5,5 @@ coverage/
 .DS_Store
 .agentseal/runs/
 tmp/
+__pycache__/
+*.py[cod]
