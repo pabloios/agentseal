@@ -12,13 +12,13 @@ const input = {
 };
 
 describe('verifySigstoreBlob', () => {
-  it('uses the pinned Cosign version, offline flags, exact identity, and bounded temp files', async () => {
+  it('uses the pinned Cosign version, local trusted root, exact identity, and bounded temp files', async () => {
     let workingDirectory = '';
     const executor: CosignExecutor = async (_file, args, options) => {
       if (args[0] === 'version') return 'GitVersion: v3.1.6\n';
       workingDirectory = options.cwd;
-      expect(args).toContain('--new-bundle-format');
-      expect(args).toContain('--offline');
+      expect(args).not.toContain('--new-bundle-format');
+      expect(args).not.toContain('--offline');
       expect(args).toContain('--trusted-root');
       expect(args).toContain('--certificate-identity');
       expect(args).toContain(input.certificateIdentity);
@@ -65,6 +65,37 @@ describe('verifySigstoreBlob', () => {
     await expect(verifySigstoreBlob(input, oldVersion)).rejects.toThrow(EnvironmentError);
     await expect(verifySigstoreBlob(input, belowMinimumVersion)).rejects.toMatchObject({
       code: 'COSIGN_UNSUPPORTED_VERSION',
+    });
+  });
+
+  describe('verifySigstoreBlob with real Cosign', () => {
+    const enabled = process.env.AGENTSEAL_COSIGN_E2E === '1';
+
+    it.skipIf(!enabled)('verifies a real signed release bundle against the local trusted root', async () => {
+      const blobPath = process.env.AGENTSEAL_COSIGN_E2E_BLOB;
+      const bundlePath = process.env.AGENTSEAL_COSIGN_E2E_BUNDLE;
+      const trustedRootPath = process.env.AGENTSEAL_COSIGN_E2E_TRUSTED_ROOT;
+      if (blobPath === undefined || bundlePath === undefined || trustedRootPath === undefined) {
+        throw new Error('real Cosign test requires blob, bundle, and trusted-root paths');
+      }
+
+      const [blob, bundle, trustedRoot] = await Promise.all([
+        readFile(blobPath),
+        readFile(bundlePath),
+        readFile(trustedRootPath),
+      ]);
+      const input = {
+        blob,
+        bundle,
+        trustedRoot,
+        certificateIdentity: 'keyless@projectsigstore.iam.gserviceaccount.com',
+        oidcIssuer: 'https://accounts.google.com',
+      };
+
+      await expect(verifySigstoreBlob(input)).resolves.toBe(true);
+      await expect(
+        verifySigstoreBlob({ ...input, blob: Buffer.concat([blob, Buffer.from('tampered')]) }),
+      ).resolves.toBe(false);
     });
   });
 

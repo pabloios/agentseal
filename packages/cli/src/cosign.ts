@@ -71,8 +71,6 @@ export async function verifySigstoreBlob(
       bundlePath,
       '--trusted-root',
       trustedRootPath,
-      '--new-bundle-format',
-      '--offline',
       '--certificate-identity',
       input.certificateIdentity,
       '--certificate-oidc-issuer',

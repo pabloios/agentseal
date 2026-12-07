@@ -40,6 +40,19 @@ jobs:
           chmod +x "$RUNNER_TEMP/cosign"
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
           "$RUNNER_TEMP/cosign" version
+          e2e_dir="$RUNNER_TEMP/cosign-e2e"
+          cosign_home="$RUNNER_TEMP/cosign-e2e-home"
+          mkdir -p "$e2e_dir" "$cosign_home"
+          HOME="$cosign_home" "$RUNNER_TEMP/cosign" initialize
+          cp "$cosign_home/.sigstore/root/tuf-repo-cdn.sigstore.dev/targets/trusted_root.json" "$e2e_dir/trusted-root.json"
+          curl -fsSL --max-filesize 1048576 https://github.com/sigstore/cosign/releases/download/v3.1.6/cosign_checksums.txt -o "$e2e_dir/checksums.txt"
+          curl -fsSL --max-filesize 1048576 https://github.com/sigstore/cosign/releases/download/v3.1.6/cosign_checksums.txt.sigstore.json -o "$e2e_dir/bundle.json"
+          {
+            echo "AGENTSEAL_COSIGN_E2E=1"
+            echo "AGENTSEAL_COSIGN_E2E_BLOB=$e2e_dir/checksums.txt"
+            echo "AGENTSEAL_COSIGN_E2E_BUNDLE=$e2e_dir/bundle.json"
+            echo "AGENTSEAL_COSIGN_E2E_TRUSTED_ROOT=$e2e_dir/trusted-root.json"
+          } >> "$GITHUB_ENV"
 
       - name: Typecheck
         run: pnpm typecheck

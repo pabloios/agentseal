@@ -1156,12 +1156,12 @@ JSON estricto con `schemaVersion: 1`, lista `ed25519Keys` y lista `sigstore`:
 1. Validar lockfile, sidecar y política con límites de tamaño y esquemas estrictos.
 2. Resolver cada ruta con comprobación de contención y symlinks; leer el blob y comparar SHA-256 con `LockPack.sha256`.
 3. Si el digest no coincide o falta el blob, informar `pack-modified` o `pack-missing` y no intentar verificar su firma.
-4. Si el digest coincide, verificar Ed25519 con `node:crypto`; para Sigstore invocar Cosign sin shell con `verify-blob`, el blob, su bundle, `--trusted-root`, `--new-bundle-format`, `--offline` y la identidad/issuer fijados en la política. Se requiere el formato de bundle Sigstore que permite verificación offline; no se permiten consultas de red ni fallback a otro modo.
+4. Si el digest coincide, verificar Ed25519 con `node:crypto`; para Sigstore invocar Cosign sin shell con `verify-blob`, el blob, su bundle, `--trusted-root` y la identidad/issuer fijados en la política. Cosign v3.1.6 usa el nuevo formato de bundle por defecto; el trusted root local y las pruebas incluidas en el bundle permiten verificar sin consultar servicios externos.
 5. Sidecar, registro o firma ausente, y firma criptográficamente inválida, producen `pack-untrusted`. `verify` sale con código `1` si existe cualquier drift o pack no confiable; solo sale `0` cuando todas las entradas y packs pasan.
 6. JSON malformado, esquema/rutas/política/trusted root inválidos o una clave/identidad requerida ausente producen un error explícito de entrada (código `2`). Si hace falta Cosign y no está disponible, no admite los flags/formato requeridos, excede el timeout de 30 s o no puede ejecutarse, se produce error de entorno (código `3`); una verificación Sigstore rechazada es `pack-untrusted`, no error de entorno. La salida capturada de Cosign se limita a 64 KiB.
 7. El resultado tipado de `verify` incluye el total de packs comprobados y permite los cambios `pack-modified`, `pack-missing` y `pack-untrusted`. La salida no expone material de clave ni stdout/stderr sin filtrar de Cosign.
 
-La llamada Sigstore usa `cosign verify-blob <blob> --bundle <bundle> --trusted-root <root> --new-bundle-format --offline --certificate-identity <identity> --certificate-oidc-issuer <issuer>`. CI fija Cosign `v3.1.6`, que soporta ambos formatos de bundle y trusted root explícito. Las pruebas deben confirmar la invocación exacta con Cosign disponible, simularla para cubrir resultados y fallos, y comprobar que la verificación no necesita red; la ausencia del binario debe probar el error de entorno.
+La llamada Sigstore usa `cosign verify-blob <blob> --bundle <bundle> --trusted-root <root> --certificate-identity <identity> --certificate-oidc-issuer <issuer>`. CI fija Cosign `v3.1.6` y ejecuta una prueba de integración con un bundle oficial de release y trusted root local. Esta versión selecciona el nuevo formato por defecto y marca `--new-bundle-format` y `--offline` como obsoletos; proporcionar `--trusted-root` carga el material local directamente y evita el fallback a TUF. Las pruebas unitarias simulan otros resultados y fallos; la ausencia del binario debe producir un error de entorno.
 
 #### Criterios de aceptación
 
@@ -1170,7 +1170,7 @@ La llamada Sigstore usa `cosign verify-blob <blob> --bundle <bundle> --trusted-r
 - Firmas o registros ausentes producen `pack-untrusted`; entradas duplicadas, huérfanas, malformadas, demasiado grandes, con rutas fuera de raíz o que atraviesan symlinks nunca producen éxito.
 - `verify` informa drift y confianza por pack de forma estable, con códigos `0`/`1`/`2`/`3` según lo anterior.
 
-Fuentes técnicas para implementar el contrato: [Node.js `crypto.verify`](https://nodejs.org/docs/latest-v22.x/api/crypto.html#cryptoverifyalgorithm-data-key-signature), [Sigstore `verify-blob`](https://docs.sigstore.dev/cosign/verifying/verify/), [código CLI de Cosign v3.1.6](https://github.com/sigstore/cosign/blob/v3.1.6/cmd/cosign/cli/verify/verify_blob.go) y [release Cosign v3.1.6](https://github.com/sigstore/cosign/releases/tag/v3.1.6).
+Fuentes técnicas para implementar el contrato: [Node.js `crypto.verify`](https://nodejs.org/docs/latest-v22.x/api/crypto.html#cryptoverifyalgorithm-data-key-signature), [Sigstore `verify-blob`](https://docs.sigstore.dev/cosign/verifying/verify/), [flags de verificación de Cosign v3.1.6](https://github.com/sigstore/cosign/blob/v3.1.6/cmd/cosign/cli/options/verify.go), [carga de trusted root en Cosign v3.1.6](https://github.com/sigstore/cosign/blob/v3.1.6/cmd/cosign/cli/verify/common.go) y [release Cosign v3.1.6](https://github.com/sigstore/cosign/releases/tag/v3.1.6).
 
 ---
 

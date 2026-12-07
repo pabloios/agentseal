@@ -363,7 +363,7 @@ Cada hito termina en un release publicable con demo reproducible. La columna **H
 - [x] T2.2 `verify`: `agentseal verify [root]` compara entradas, detecta altas/bajas/cambios y devuelve código 1 ante drift; muestra hashes y preview acotado de líneas actuales con invisibles como `·U+200B·`. El lockfile no guarda contenido anterior, por lo que no se presenta como diff completa.
 - [x] T2.3 `diff`: `agentseal diff <before> <after>` compara lockfiles validados; ignora solo `generatedAt`, informa cambios de metadatos/entradas/packs y conserva las diferencias de orden.
 - [x] T2.4 `trust`: `agentseal trust <path>` mueve `unsigned → reviewed` con atribución local de `git config user.name` y fecha; `--all` requiere `--yes` y solo modifica entradas unsigned.
-- [ ] T2.5 Verificación de firmas para packs externos con sidecar v1 y política explícita `verify --trust-policy`; Ed25519 con `node:crypto` y Sigstore offline mediante Cosign v3.1.6 con trusted root local. Contrato en `docs/contracts-v1.md` §7.1.
+- [x] T2.5 Verificación de firmas para packs externos con sidecar v1 y política explícita `verify --trust-policy`; Ed25519 con `node:crypto` y Sigstore offline mediante Cosign v3.1.6 con trusted root local, validado con bundle firmado real en CI. Contrato en `docs/contracts-v1.md` §7.1.
 - [ ] T2.6 Git hook `post-checkout` opcional: si hay `agent-lock.json` y el check falla, imprime advertencia antes de abrir el IDE. Instalación con `agentseal hooks install` (idempotente, respeta hooks existentes).
 - [ ] T2.7 `verify --ci` con exit codes estables y salida machine-readable.
 - [ ] T2.8 Test de mutación: simular escritura de `.claude/settings.json` desde el "sandbox" y verificar que `verify` la detecta al reiniciar.
