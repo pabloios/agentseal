@@ -7,6 +7,10 @@ export interface SandboxRunConfig {
   readonly snapshotDirectory: string;
   readonly outputDirectory: string;
   readonly command: readonly string[];
+  readonly egress?: { readonly mode: 'none' } | {
+    readonly mode: 'proxy';
+    readonly socketPath: string;
+  };
 }
 
 export interface SandboxRunCommand {
@@ -30,6 +34,9 @@ export async function createSandboxRunCommand(
 
   const snapshot = await validateDirectory(config.snapshotDirectory, 'snapshot');
   const output = await validateDirectory(config.outputDirectory, 'output');
+  const proxySocket = config.egress?.mode === 'proxy'
+    ? await validateProxySocket(config.egress.socketPath)
+    : undefined;
   if (pathsOverlap(snapshot, output)) {
     throw new SandboxContainerConfigError(
       'snapshot and output directories must not overlap',
@@ -38,6 +45,14 @@ export async function createSandboxRunCommand(
   if ((await readdir(output)).length > 0) {
     throw new SandboxContainerConfigError(
       'output directory must be empty before mounting it writable',
+    );
+  }
+  if (
+    proxySocket !== undefined &&
+    (pathsOverlap(snapshot, proxySocket) || pathsOverlap(output, proxySocket))
+  ) {
+    throw new SandboxContainerConfigError(
+      'egress proxy socket must not overlap snapshot or output directories',
     );
   }
 
@@ -58,11 +73,47 @@ export async function createSandboxRunCommand(
       '--tmpfs=/tmp:rw,noexec,nosuid,size=64m',
       `--mount=type=bind,source=${snapshot},target=/work,readonly`,
       `--mount=type=bind,source=${output},target=/out`,
+      ...(proxySocket === undefined
+        ? []
+        : [
+            `--mount=type=bind,source=${proxySocket},target=/run/agentseal-egress.sock`,
+          ]),
       '--workdir=/work',
       config.image,
       ...config.command,
     ],
   };
+}
+
+async function validateProxySocket(path: string): Promise<string> {
+  if (!isAbsolute(path) || path.includes('\0') || path.includes(',')) {
+    throw new SandboxContainerConfigError(
+      'egress proxy socket must be an absolute path without commas or NUL bytes',
+    );
+  }
+
+  const absolute = resolve(path);
+  if (absolute === parse(absolute).root) {
+    throw new SandboxContainerConfigError(
+      'egress proxy socket must not be a filesystem root',
+    );
+  }
+
+  let metadata;
+  try {
+    metadata = await lstat(absolute);
+  } catch (error) {
+    if (isErrorCode(error, 'ENOENT')) {
+      throw new SandboxContainerConfigError('egress proxy socket does not exist');
+    }
+    throw error;
+  }
+  if (metadata.isSymbolicLink() || !metadata.isSocket()) {
+    throw new SandboxContainerConfigError(
+      'egress proxy path must be a Unix socket, not a symlink',
+    );
+  }
+  return realpath(absolute);
 }
 
 async function validateDirectory(path: string, label: string): Promise<string> {

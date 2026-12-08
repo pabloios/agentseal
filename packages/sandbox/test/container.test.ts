@@ -1,4 +1,5 @@
 import { mkdtemp, mkdir, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -128,5 +129,50 @@ describe('createSandboxRunCommand', () => {
         command: ['hook.sh'],
       }),
     ).rejects.toThrow('without commas');
+  });
+
+  it('mounts the optional Unix proxy socket while retaining network isolation', async () => {
+    const { snapshot, output } = await createDirectories();
+    const socketPath = join(root ?? '', 'egress.sock');
+    const server = createServer();
+    await new Promise<void>((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(socketPath, resolve);
+    });
+
+    try {
+      const { args } = await createSandboxRunCommand('podman', {
+        image: `${SANDBOX_IMAGE_REFERENCE}@sha256:${'a'.repeat(64)}`,
+        snapshotDirectory: snapshot,
+        outputDirectory: output,
+        command: ['python3', '-m', 'engine.sandbox'],
+        egress: { mode: 'proxy', socketPath },
+      });
+
+      expect(args).toContain('--network=none');
+      expect(args).toContain(
+        `--mount=type=bind,source=${await realpath(socketPath)},target=/run/agentseal-egress.sock`,
+      );
+    } finally {
+      await new Promise<void>((resolve, reject) => {
+        server.close((error) => (error ? reject(error) : resolve()));
+      });
+    }
+  });
+
+  it('rejects a regular file masquerading as the egress proxy socket', async () => {
+    const { snapshot, output } = await createDirectories();
+    const socketPath = join(root ?? '', 'not-a-socket');
+    await writeFile(socketPath, 'not a socket');
+
+    await expect(
+      createSandboxRunCommand('docker', {
+        image: `${SANDBOX_IMAGE_REFERENCE}@sha256:${'a'.repeat(64)}`,
+        snapshotDirectory: snapshot,
+        outputDirectory: output,
+        command: ['python3', '-m', 'engine.sandbox'],
+        egress: { mode: 'proxy', socketPath },
+      }),
+    ).rejects.toThrow('must be a Unix socket');
   });
 });

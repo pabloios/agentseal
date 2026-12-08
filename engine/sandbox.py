@@ -7,6 +7,13 @@ import sys
 from dataclasses import dataclass
 from typing import Sequence
 
+from engine.egress_proxy import (
+    EgressProxyError,
+    SANDBOX_EGRESS_SOCKET,
+    proxy_environment,
+    start_local_proxy_bridge_if_available,
+)
+
 
 STRACE_EXECUTABLE = "/usr/bin/strace"
 SANDBOX_MARKER = "/etc/agentseal-sandbox"
@@ -79,7 +86,10 @@ def assert_sandbox_container() -> None:
 
 
 def run_traced_command(
-    command: Sequence[str], timeout_seconds: float = MAX_TIMEOUT_SECONDS
+    command: Sequence[str],
+    timeout_seconds: float = MAX_TIMEOUT_SECONDS,
+    *,
+    egress_socket_path: str = SANDBOX_EGRESS_SOCKET,
 ) -> SandboxExecutionResult:
     strace_command = build_strace_command(command)
     if (
@@ -95,33 +105,45 @@ def run_traced_command(
 
     assert_sandbox_container()
     try:
-        process = subprocess.Popen(
-            strace_command,
-            cwd=SANDBOX_WORKING_DIRECTORY,
-            env={},
-            stdin=subprocess.DEVNULL,
-            start_new_session=True,
-            close_fds=True,
-            shell=False,
-        )
-    except OSError as error:
-        raise SandboxExecutionError(
-            f"could not start strace: {error}"
-        ) from error
-
+        proxy_bridge = start_local_proxy_bridge_if_available(egress_socket_path)
+    except EgressProxyError as error:
+        raise SandboxExecutionError("could not initialize the egress proxy") from error
+    environment = (
+        {}
+        if proxy_bridge is None
+        else proxy_environment(proxy_bridge.port)
+    )
     try:
-        return SandboxExecutionResult(
-            exit_code=process.wait(timeout=timeout_seconds),
-            timed_out=False,
-        )
-    except subprocess.TimeoutExpired:
-        _signal_process_group(process.pid, signal.SIGTERM)
         try:
-            process.wait(timeout=1)
+            process = subprocess.Popen(
+                strace_command,
+                cwd=SANDBOX_WORKING_DIRECTORY,
+                env=environment,
+                stdin=subprocess.DEVNULL,
+                start_new_session=True,
+                close_fds=True,
+                shell=False,
+            )
+        except OSError as error:
+            raise SandboxExecutionError(
+                f"could not start strace: {error}"
+            ) from error
+        try:
+            return SandboxExecutionResult(
+                exit_code=process.wait(timeout=timeout_seconds),
+                timed_out=False,
+            )
         except subprocess.TimeoutExpired:
-            _signal_process_group(process.pid, signal.SIGKILL)
-            process.wait()
-        return SandboxExecutionResult(exit_code=124, timed_out=True)
+            _signal_process_group(process.pid, signal.SIGTERM)
+            try:
+                process.wait(timeout=1)
+            except subprocess.TimeoutExpired:
+                _signal_process_group(process.pid, signal.SIGKILL)
+                process.wait()
+            return SandboxExecutionResult(exit_code=124, timed_out=True)
+    finally:
+        if proxy_bridge is not None:
+            proxy_bridge.close()
 
 
 def main(argv: Sequence[str] | None = None) -> int:

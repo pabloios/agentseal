@@ -387,7 +387,7 @@ interface RpcError {
 | Garantía | Verificación |
 |---|---|
 | Sin acceso al filesystem del host | Test que busca `$HOME` y falla si aparece |
-| Sin secretos del host | `env` vacío + `--env-file /dev/null`; test con `ANTHROPIC_API_KEY` seteada en el cliente |
+| Sin secretos del host | `env` vacío por defecto; en modo proxy solo variables `*_PROXY` locales, nunca variables del host |
 | Sin red por defecto | `--network none`; test con `curl` que verifica `ENETUNREACH` |
 | Montaje de solo lectura | Test que intenta escribir en `/work` → `EROFS` |
 | Sin privilegios | `--cap-drop ALL --security-opt no-new-privileges`; test que intenta `setuid` |
@@ -395,7 +395,28 @@ interface RpcError {
 | Timeout duro | Kill del cgroup completo en ≤ 2 s tras el deadline |
 | `snapshotSha256` verificado | Si el tar no coincide, `DECODE_FAILED` antes de arrancar |
 
-`egress.mode: "proxy"` exige `allowDomains` explícito; el motor arranca el proxy en el mismo contenedor y el resultado añade `proxyLog` a `artifacts`. Sin `allowDomains` → `INVALID_PARAMS` (no hay "permitir todo").
+`egress.mode: "proxy"` exige una lista no vacía de dominios DNS exactos en
+`allowDomains`; no admite comodines ni literales IP. Al activarse, el
+controlador debe iniciar el proxy del host en un socket Unix privado y el
+runner lo expone al workload
+mediante un puente loopback. El contenedor conserva `--network=none`, así que
+ignorar las variables HTTP proxy no permite conexiones directas.
+
+El proxy solo acepta `CONNECT` HTTPS por el puerto 443. Resuelve todos los
+registros DNS, bloquea si alguno no es globalmente enrutable y conecta a una IP
+validada. Registra el dominio solicitado, las respuestas DNS y el SNI visible;
+rechaza un SNI visible distinto del dominio `CONNECT`. Los headers de
+autenticación/cookies en la petición al proxy se rechazan y no se reenvían.
+`proxyLog` debe apuntar al JSONL acotado de observación.
+
+El proxy no termina TLS: no inyecta credenciales ni hereda el entorno del host,
+pero no puede inspeccionar credenciales que el propio workload envíe dentro
+del túnel cifrado a un dominio autorizado. Como ECH puede ocultar el SNI
+interno, se rechazan los ClientHello que contienen la extensión ECH; también
+se bloquea cualquier SNI visible que no coincida con `CONNECT`. El
+cableado de controlador/RPC/CLI y la integración real con Docker/Podman y la
+imagen fijada por digest siguen pendientes.
+Sin `allowDomains` → `INVALID_PARAMS`; nunca se permite todo por defecto.
 
 ### 7.5 `trace.normalize`
 

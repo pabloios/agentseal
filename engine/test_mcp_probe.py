@@ -3,10 +3,12 @@ import json
 import os
 import signal
 import sys
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
 
 from engine.mcp_probe import McpProbeError, probe_mcp
 from engine.sandbox import SandboxEnvironmentError
@@ -88,6 +90,41 @@ for line in sys.stdin:
 
 
 class McpProbeTests(unittest.TestCase):
+    def test_uses_only_the_local_proxy_environment_when_egress_is_available(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            bridge = SimpleNamespace(port=43210, close=MagicMock())
+            with (
+                patch(
+                    "engine.mcp_probe.start_local_proxy_bridge_if_available",
+                    return_value=bridge,
+                ),
+                patch(
+                    "engine.mcp_probe.subprocess.Popen",
+                    wraps=subprocess.Popen,
+                ) as popen,
+            ):
+                probe_mcp(
+                    [sys.executable, "-u", "-c", SERVER_SCRIPT],
+                    Path(temporary) / "mcp.jsonl",
+                    cwd=temporary,
+                    allow_host_process=True,
+                )
+
+        self.assertEqual(
+            popen.call_args.kwargs["env"],
+            {
+                "HTTP_PROXY": "http://127.0.0.1:43210",
+                "HTTPS_PROXY": "http://127.0.0.1:43210",
+                "ALL_PROXY": "http://127.0.0.1:43210",
+                "http_proxy": "http://127.0.0.1:43210",
+                "https_proxy": "http://127.0.0.1:43210",
+                "all_proxy": "http://127.0.0.1:43210",
+                "NO_PROXY": "",
+                "no_proxy": "",
+            },
+        )
+        bridge.close.assert_called_once()
+
     def test_initializes_lists_tools_and_writes_jsonl_transcript(self):
         with tempfile.TemporaryDirectory() as temporary:
             transcript_path = Path(temporary) / "mcp.jsonl"

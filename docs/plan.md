@@ -396,9 +396,9 @@ Cada hito termina en un release publicable con demo reproducible. La columna **H
 - [x] T3.4 `engine/sandbox.py`: lanza el hook o servidor MCP bajo `strace -f -e trace=%file,%net,%process,%signal -qq -o /out/raw`.
 - [x] T3.5 `engine/trace.py`: normaliza `strace` → `trace.v1` (eventos `file.read`, `file.write`, `net.connect`, `exec`, `env.read`), redacta contenido sensible, respeta `schemas/trace.v1.schema.json`.
 - [x] T3.6 `engine/mcp_probe.py`: cliente JSON-RPC mínimo sobre stdio; `initialize` → `tools/list` → `tools/call` con argumentos *dummy*; guarda transcript y efectos observados. Detecta tools cuyo esquema promete una cosa y cuya ejecución hace otra.
-- [ ] T3.7 Proxy observador opcional (`--allow-egress`): registra SNI/DNS, bloquea IPs privadas/loopback/metadata (169.254.169.254), nunca pasa credenciales.
+- [x] T3.7 Núcleo del proxy observador: socket Unix del host, puente loopback, allowlist exacta, resolución DNS fijada, bloqueo de destinos no globales y registro SNI/DNS; conserva `--network=none`. La conexión con el controlador/CLI (`--allow-egress`) queda para T3.9.
 - [ ] T3.8 Reglas conductuales (12): lectura de `~/.ssh`, `~/.aws`, `.env`, tokens de sesión; escritura en config de **otro** agente; `curl|sh`; conexión a dominio no declarado; spawn de shell; modificación de `agent-lock.json`.
-- [ ] T3.9 `agentseal sandbox` CLI: `--hook <name>`, `--mcp <name>`, `--timeout`, `--keep` (artefactos para inspección), `--json`.
+- [ ] T3.9 `agentseal sandbox` CLI: `--hook <name>`, `--mcp <name>`, `--timeout`, `--allow-egress` (usa `allowDomains` de config), `--keep` (artefactos para inspección), `--json`.
 - [ ] T3.10 Mensaje de error de entorno: si no hay contenedor, explica cómo instalarlo y por qué la función no degrada.
 
 **Criterios de aceptación**

@@ -160,7 +160,7 @@ function parseSandbox(value: unknown, path: string): Config['sandbox'] {
     timeoutMs,
     egress: {
       mode,
-      allowDomains: stringArray(egressObject['allowDomains'], `${path}.egress.allowDomains`, 253),
+      allowDomains: domainArray(egressObject['allowDomains'], `${path}.egress.allowDomains`),
     },
   };
 }
@@ -202,6 +202,42 @@ function array(value: unknown, path: string): readonly unknown[] {
 
 function stringArray(value: unknown, path: string, maxLength: number): string[] {
   return array(value, path).map((item, index) => string(item, `${path}[${index}]`, maxLength));
+}
+
+function domainArray(value: unknown, path: string): string[] {
+  const domains = array(value, path);
+  if (domains.length === 0 || domains.length > 256) {
+    invalid(path, 'must contain between 1 and 256 exact domains');
+  }
+
+  const canonical: string[] = [];
+  const seen = new Set<string>();
+  for (const [index, rawDomain] of domains.entries()) {
+    const itemPath = `${path}[${index}]`;
+    const domain = string(rawDomain, itemPath, 253);
+    if (!/^[\x00-\x7F]+$/.test(domain) || domain !== domain.trim()) {
+      invalid(itemPath, 'must be an ASCII DNS name without surrounding whitespace');
+    }
+
+    const normalized = domain.toLowerCase();
+    const labels = normalized.split('.');
+    const labelPattern = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+    const numericAddress = /^(?:[0-9]+|0x[0-9a-f]+)(?:\.(?:[0-9]+|0x[0-9a-f]+)){0,3}$/i;
+    if (
+      labels.length < 2 ||
+      labels.some((label) => !labelPattern.test(label)) ||
+      !/[a-z]/.test(labels.at(-1) ?? '') ||
+      numericAddress.test(normalized)
+    ) {
+      invalid(itemPath, 'must be an exact DNS domain, not a wildcard or IP literal');
+    }
+    if (seen.has(normalized)) {
+      invalid(itemPath, 'must not duplicate another domain');
+    }
+    seen.add(normalized);
+    canonical.push(normalized);
+  }
+  return canonical;
 }
 
 function string(value: unknown, path: string, maxLength: number): string {

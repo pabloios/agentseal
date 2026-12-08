@@ -538,6 +538,10 @@ export interface Config {
 }
 ```
 
+`allowDomains` es una lista no vacía de dominios DNS ASCII exactos, sin
+comodines ni direcciones IP; se normaliza a minúsculas y no puede contener
+duplicados.
+
 ### Configuración y baselines
 
 `agentseal.config.json` se carga desde la raíz de `scan` si existe. El objeto

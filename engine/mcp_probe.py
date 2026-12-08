@@ -13,6 +13,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Sequence
 
+from engine.egress_proxy import (
+    EgressProxyError,
+    proxy_environment,
+    start_local_proxy_bridge_if_available,
+)
 from engine.sandbox import (
     SandboxExecutionError,
     assert_sandbox_container,
@@ -66,42 +71,54 @@ def probe_mcp(
         raise McpProbeError("INVALID_PARAMS", "transcript path must be a filesystem path")
     transcript = Path(transcript_path)
     _validate_transcript_path(transcript, allow_host_process=allow_host_process)
-    if not allow_host_process:
+    proxy_bridge = None
+    process: subprocess.Popen | None = None
+    try:
+        if not allow_host_process:
+            try:
+                assert_sandbox_container()
+            except SandboxExecutionError as error:
+                raise McpProbeError(
+                    "SANDBOX_REQUIRED",
+                    "MCP servers must run inside the AgentSeal sandbox",
+                ) from error
         try:
-            assert_sandbox_container()
-        except SandboxExecutionError as error:
+            proxy_bridge = start_local_proxy_bridge_if_available()
+        except EgressProxyError as error:
             raise McpProbeError(
-                "SANDBOX_REQUIRED", "MCP servers must run inside the AgentSeal sandbox"
+                "EGRESS_PROXY_FAILED", "could not initialize the egress proxy"
             ) from error
 
-    deadline = time.monotonic() + timeout_seconds
-    resolved_command = list(command)
-    environment: dict[str, str] = {}
-    if not allow_host_process:
-        resolved_command[0] = _resolve_sandbox_command(resolved_command[0])
-        environment = {"PATH": SANDBOX_PATH}
-        launch_command = build_strace_command(resolved_command)
-    else:
-        launch_command = resolved_command
+        deadline = time.monotonic() + timeout_seconds
+        resolved_command = list(command)
+        environment: dict[str, str] = {}
+        if not allow_host_process:
+            resolved_command[0] = _resolve_sandbox_command(resolved_command[0])
+            environment = {"PATH": SANDBOX_PATH}
+            launch_command = build_strace_command(resolved_command)
+        else:
+            launch_command = resolved_command
+        if proxy_bridge is not None:
+            environment.update(proxy_environment(proxy_bridge.port))
 
-    try:
-        process = subprocess.Popen(
-            launch_command,
-            cwd=cwd,
-            env=environment,
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
-            bufsize=0,
-            start_new_session=True,
-            close_fds=True,
-            shell=False,
-        )
-    except OSError as error:
-        raise McpProbeError("PROCESS_START_FAILED", "could not start MCP server") from error
+        try:
+            process = subprocess.Popen(
+                launch_command,
+                cwd=cwd,
+                env=environment,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                bufsize=0,
+                start_new_session=True,
+                close_fds=True,
+                shell=False,
+            )
+        except OSError as error:
+            raise McpProbeError(
+                "PROCESS_START_FAILED", "could not start MCP server"
+            ) from error
 
-    client: _JsonRpcClient | None = None
-    try:
         client = _JsonRpcClient(process, deadline)
         server_info = _initialize(client)
         tools = _list_tools(client)
@@ -120,11 +137,14 @@ def probe_mcp(
             anomalies=tuple(anomalies),
         )
     finally:
-        _stop_process(process)
-        if process.stdin is not None and not process.stdin.closed:
-            process.stdin.close()
-        if process.stdout is not None and not process.stdout.closed:
-            process.stdout.close()
+        if process is not None:
+            _stop_process(process)
+            if process.stdin is not None and not process.stdin.closed:
+                process.stdin.close()
+            if process.stdout is not None and not process.stdout.closed:
+                process.stdout.close()
+        if proxy_bridge is not None:
+            proxy_bridge.close()
 
 
 def _validate_options(

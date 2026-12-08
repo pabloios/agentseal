@@ -70,6 +70,38 @@ describe('loadConfig', () => {
     await expect(loadConfig(root)).resolves.toEqual(config);
   });
 
+  it('rejects wildcard, IP-literal, and duplicate egress domains', async () => {
+    const root = await setup();
+    const baseConfig = {
+      schemaVersion: '1',
+      failOn: 'high',
+      ignore: [],
+      artifacts: {
+        include: [],
+        exclude: [],
+        maxFiles: 5000,
+        maxFileBytes: 1048576,
+      },
+      sandbox: {
+        runtime: 'auto',
+        timeoutMs: 30000,
+        egress: { mode: 'proxy', allowDomains: [] as string[] },
+      },
+      semantic: { backend: 'none', maxArtifacts: 10 },
+      reporters: ['console'],
+    };
+
+    for (const allowDomains of [
+      ['*.example.com'],
+      ['127.0.0.1'],
+      ['example.com', 'EXAMPLE.COM'],
+    ]) {
+      baseConfig.sandbox.egress.allowDomains = allowDomains;
+      await put(root, 'agentseal.config.json', JSON.stringify(baseConfig));
+      await expect(loadConfig(root)).rejects.toThrow(/allowDomains/);
+    }
+  });
+
   it('rejects unknown fields and invalid ignore dates', async () => {
     const root = await setup();
     await put(

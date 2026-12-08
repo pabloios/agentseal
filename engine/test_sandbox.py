@@ -99,6 +99,35 @@ class SandboxRunnerTests(unittest.TestCase):
         self.assertTrue(kwargs["start_new_session"])
         self.assertFalse(kwargs["shell"])
 
+    def test_uses_only_the_local_proxy_environment_when_egress_socket_is_mounted(self):
+        process = FakeProcess([0])
+        bridge = SimpleNamespace(port=43210, close=MagicMock())
+        with (
+            patch("sandbox.assert_sandbox_container"),
+            patch("sandbox.start_local_proxy_bridge_if_available", return_value=bridge),
+            patch("sandbox.subprocess.Popen", return_value=process) as popen,
+        ):
+            result = run_traced_command(
+                ["/work/hook.sh"],
+                egress_socket_path="/run/agentseal-egress.sock",
+            )
+
+        self.assertEqual(result.exit_code, 0)
+        self.assertEqual(
+            popen.call_args.kwargs["env"],
+            {
+                "HTTP_PROXY": "http://127.0.0.1:43210",
+                "HTTPS_PROXY": "http://127.0.0.1:43210",
+                "ALL_PROXY": "http://127.0.0.1:43210",
+                "http_proxy": "http://127.0.0.1:43210",
+                "https_proxy": "http://127.0.0.1:43210",
+                "all_proxy": "http://127.0.0.1:43210",
+                "NO_PROXY": "",
+                "no_proxy": "",
+            },
+        )
+        bridge.close.assert_called_once()
+
     def test_timeout_terminates_then_kills_the_traced_process_group(self):
         process = FakeProcess(
             [
