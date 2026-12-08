@@ -46,6 +46,8 @@ importers:
         specifier: ^4.0.3
         version: 4.0.3
 
+  packages/engine-client: {}
+
   packages/sandbox: {}
 
 packages:

@@ -1,0 +1,11 @@
+{
+  "name": "@agentseal/engine-client",
+  "version": "0.1.0-alpha.0",
+  "type": "module",
+  "description": "Typed NDJSON RPC client for the AgentSeal Python engine.",
+  "license": "Apache-2.0",
+  "main": "./dist/index.js",
+  "files": [
+    "dist"
+  ]
+}

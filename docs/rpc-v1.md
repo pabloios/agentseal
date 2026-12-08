@@ -38,7 +38,7 @@ cliente TS  ──stdin (NDJSON)──►  motor Python
   3. La sesión continúa; el cliente decide si aborta.
 - **Línea no parseable:** igual que arriba con `PROTOCOL_ERROR`, incluyendo los primeros 200 bytes como `detail.preview` (escapados).
 - **Línea vacía:** se ignora silenciosamente (tolerancia a proxies/logs que inyectan `\n`).
-- **Límite agregado por sesión:** 64 MB escritos por el motor. Al alcanzarlo → `SESSION_LIMIT_EXCEEDED` y el motor entra en modo *drain* (solo responde a `engine.shutdown`).
+- **Límite agregado por sesión:** 64 MB escritos por el motor. Al alcanzarlo → `SESSION_LIMIT_EXCEEDED` y el motor entra en modo *drain* (solo responde a `engine.shutdown`). Su respuesta final se permite fuera del presupuesto para completar el cierre ordenado, incluso si el límite se alcanzó antes del handshake.
 
 **Regla de implementación (lado Python):** un único writer con lock; `write(line + b"\n"); flush()`. Nada de `json.dump` sobre `sys.stdout` directo.
 
@@ -127,23 +127,28 @@ motor  → {"v":1,"id":"r-0","ok":true,"result":{...}}
   "limits": {
     "maxLineBytes": 8388608,
     "maxSessionBytes": 67108864,
-    "maxConcurrency": 3,
-    "maxQueue": 32,
+    "maxConcurrency": 1,
+    "maxQueue": 0,
     "maxDeadlineMs": 300000
   },
   "capabilities": {
-    "unicode": true,
-    "ast": ["python","shell","javascript"],
-    "snapshot": true,
-    "sandbox": { "available": true, "runtime": "docker", "runtimeVersion": "29.6.1", "imageDigest": "sha256:…" },
-    "trace": true,
-    "mcpProbe": true,
-    "redact": true
+    "unicode": false,
+    "ast": [],
+    "snapshot": false,
+    "sandbox": { "available": false, "runtime": null, "runtimeVersion": null, "imageDigest": null },
+    "trace": false,
+    "mcpProbe": false,
+    "redact": false
   }
 }
 ```
 
 **Capacidad ausente ≠ error fatal.** El cliente comprueba `capabilities` y, si falta, no llama al método (evita timeouts y mensajes confusos). Si llama de todos modos → `CAPABILITY_MISSING`.
+
+El servidor RPC inicial solo expone `engine.info` y `engine.shutdown`, por lo
+que las capacidades de análisis son `false` hasta que sus métodos se registren.
+La disponibilidad del runtime de contenedor se detecta en TypeScript y se
+integrará con `sandbox.run`; no se infiere desde el proceso Python.
 
 ### 4.3 Apagado
 

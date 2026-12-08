@@ -302,7 +302,7 @@ Cada hito termina en un release publicable con demo reproducible. La columna **H
 - [ ] T0.3 `git init`, Apache-2.0, DCO (`git commit -s`), `CODEOWNERS`, `CODE_OF_CONDUCT.md`, `SECURITY.md` con política de divulgación (correo + plazo 90 días).
 - [ ] T0.4 Monorepo pnpm + `tsconfig` base (`strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`) + `engine/pyproject.toml` (ruff, mypy strict, pytest).
 - [ ] T0.5 `packages/core/src/types.ts` + `schemas/*.schema.json` **congelados**. Borrador completo y gramática del DSL en **`agentseal-contracts-v1.md`**. Si un tipo cambia después de `v0.1.0`, es breaking change.
-- [ ] T0.6 RPC mínimo: `engine.info` funcionando end-to-end con un método real, test de contrato en ambos lados.
+- [x] T0.6 RPC mínimo: `engine.info` funcionando end-to-end con un método real, test de contrato en ambos lados.
 - [ ] T0.7 `Makefile`: `make dev`, `test`, `lint`, `typecheck`, `build`, `e2e`, `engine-test`.
 - [ ] T0.8 CI: matrix ubuntu/macos/windows, Node 24, Python 3.11/3.13, cache pnpm+uv, presupuesto < 5 min.
 - [ ] T0.9 Endurecimiento GitHub: branch protection en `main`, `GITHUB_TOKEN` read-only por defecto, Dependabot, secret scanning + push protection, CodeQL (TS+Python), Actions de terceros pinneadas por SHA.

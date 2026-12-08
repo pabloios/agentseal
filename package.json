@@ -10,7 +10,7 @@
   },
   "packageManager": "pnpm@11.9.0",
   "scripts": {
-    "build": "tsc -p packages/core/tsconfig.json && tsc -p packages/cli/tsconfig.json && tsc -p packages/sandbox/tsconfig.json",
+    "build": "tsc -p packages/core/tsconfig.json && tsc -p packages/sandbox/tsconfig.json && tsc -p packages/engine-client/tsconfig.json && tsc -p packages/cli/tsconfig.json",
     "benchmark:inventory": "node packages/core/bench/inventory-performance.mjs",
     "benchmark:verify": "node packages/cli/bench/verify-performance.mjs",
     "benchmark:unicode-memory": "node --expose-gc packages/core/bench/unicode-memory.mjs",
@@ -18,7 +18,7 @@
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "test:watch": "vitest",
-    "typecheck": "tsc -p packages/core/tsconfig.json && tsc -p packages/core/tsconfig.test.json --noEmit && tsc -p packages/cli/tsconfig.json --noEmit && tsc -p packages/cli/tsconfig.test.json --noEmit && tsc -p packages/sandbox/tsconfig.json --noEmit && tsc -p packages/sandbox/tsconfig.test.json --noEmit",
+    "typecheck": "tsc -p packages/core/tsconfig.json && tsc -p packages/core/tsconfig.test.json --noEmit && tsc -p packages/cli/tsconfig.json --noEmit && tsc -p packages/cli/tsconfig.test.json --noEmit && tsc -p packages/sandbox/tsconfig.json --noEmit && tsc -p packages/sandbox/tsconfig.test.json --noEmit && tsc -p packages/engine-client/tsconfig.json --noEmit && tsc -p packages/engine-client/tsconfig.test.json --noEmit",
     "cli": "node packages/cli/dist/main.js"
   },
   "devDependencies": {
