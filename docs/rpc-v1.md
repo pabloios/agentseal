@@ -499,7 +499,7 @@ Formato NDJSON, una línea por evento, ordenado por `seq`. Es el insumo del eval
 |---|---|
 | `seq` | 1..N, estrictamente creciente, sin huecos |
 | `t` | ms desde el inicio del sandbox. Monótono. **Ninguna regla puede hacer match sobre `t`** (no está en el vocabulario de predicados) |
-| `pid`, `ppid` | IDs del namespace del contenedor, no del host |
+| `pid`, `ppid` | IDs del namespace del contenedor, no del host. `ppid: 0` indica que el padre (el proceso `strace`) no aparece en la traza |
 | `kind` | `file.read` · `file.write` · `file.unlink` · `file.rename` · `file.chmod` · `exec` · `net.connect` · `net.dns` · `env.read` · `signal` · `mcp.request` · `mcp.response` · `mcp.anomaly` |
 | `path` | Relativo a `/work` cuando está dentro; `~/…` para el home del sandbox; **nunca** ruta del host |
 | `count` | Eventos idénticos deduplicados (mismo pid + kind + path/argv) |
@@ -510,6 +510,37 @@ Formato NDJSON, una línea por evento, ordenado por `seq`. Es el insumo del eval
 - Determinismo: dos ejecuciones del mismo hook producen la misma secuencia salvo `t` y `pid`. Los tests comparan con esas dos columnas enmascaradas.
 - Las rutas de escritura en `~/.claude/**` de **otro** agente se preservan como `~/.<tool>/...` para que la regla `cross-agent-write` pueda disparar.
 - Un evento con `count > 1` significa "esto pasó N veces"; el evaluador puede usar eso para severidad (p. ej. enumeración de credenciales).
+
+### 8.1 Normalización de `strace`
+
+El runner añade `-ttt`; `t` se calcula en milisegundos desde la primera syscall
+observada y se fuerza a ser monótono. La secuencia `seq` es contigua incluso
+cuando hay deduplicación. Los eventos repetidos por PID y operación conservan
+su primera posición e incrementan `count`.
+
+- `open*` se clasifica como lectura o escritura según sus flags; `unlink*`,
+  `rename*` y `chmod*` producen sus eventos respectivos.
+- `connect` y `sendto` producen `net.connect`; el puerto 53 se clasifica como
+  `net.dns`. El campo `host` es el destino observado (normalmente el resolver
+  para DNS), no el nombre consultado.
+- Los accesos a `.env*`, `/etc/environment` y `/proc/*/environ` producen
+  `env.read`. **Limitación:** `strace` no observa llamadas `getenv()` ni
+  lecturas directas de memoria del entorno; no se atribuyen nombres de
+  variables que la traza no demuestra.
+- Rutas bajo `/work` se vuelven relativas a ese directorio; el home del
+  contenedor se representa como `~/…`. Un nombre literal bajo `/work` que
+  empieza por `~` se representa como `./~…`; un descriptor de directorio cuya
+  ruta no se pudo observar se marca como `@dirfd/<n>/…` en vez de adivinar.
+  No se emiten buffers de `read`/`write`. En `exec.argv` se enmascaran valores
+  asociados a opciones sensibles, asignaciones de credenciales, bearer tokens
+  y JWT; esto es una redacción heurística, no una garantía de detectar secretos
+  arbitrarios.
+- `maxEvents` limita eventos de entrada y pone `truncated: true` si hay más.
+  La entrada se limita a 64 MiB y 64 KiB por línea; líneas inválidas se cuentan
+  en `parseWarnings`.
+
+Los eventos `mcp.request`, `mcp.response` y `mcp.anomaly` forman parte del mismo
+esquema, pero los produce el probe MCP de T3.6, no la normalización de syscalls.
 
 ---
 

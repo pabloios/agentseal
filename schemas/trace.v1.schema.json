@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agentseal.dev/schemas/trace.v1.schema.json",
+  "title": "AgentSeal trace event v1",
+  "description": "One normalized runtime event in the trace.v1 NDJSON stream.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["seq", "t", "pid", "ppid", "kind", "count"],
+  "properties": {
+    "seq": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "t": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Milliseconds since the first observed syscall."
+    },
+    "pid": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "ppid": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "file.read",
+        "file.write",
+        "file.unlink",
+        "file.rename",
+        "file.chmod",
+        "exec",
+        "net.connect",
+        "net.dns",
+        "env.read",
+        "signal",
+        "mcp.request",
+        "mcp.response",
+        "mcp.anomaly"
+      ]
+    },
+    "path": {
+      "type": "string",
+      "maxLength": 4096
+    },
+    "argv": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "maxLength": 4096
+      }
+    },
+    "cwd": {
+      "type": "string",
+      "maxLength": 4096
+    },
+    "host": {
+      "type": "string",
+      "maxLength": 4096
+    },
+    "port": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 65535
+    },
+    "ipClass": {
+      "type": "string",
+      "enum": ["loopback", "private", "public", "metadata", "unresolved"]
+    },
+    "name": {
+      "type": "string",
+      "maxLength": 256
+    },
+    "method": {
+      "type": "string",
+      "maxLength": 256
+    },
+    "tool": {
+      "type": "string",
+      "maxLength": 256
+    },
+    "count": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "truncated": {
+      "type": "boolean"
+    }
+  }
+}

@@ -42,6 +42,7 @@ def build_strace_command(command: Sequence[str]) -> list[str]:
     return [
         STRACE_EXECUTABLE,
         "-f",
+        "-ttt",
         "-e",
         "trace=%file,%net,%process,%signal",
         "-qq",

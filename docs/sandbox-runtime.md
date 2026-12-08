@@ -58,8 +58,9 @@ it does not start containers or run repository code.
 
 `engine/sandbox.py` is the container-side runner. It accepts a command as an
 argument vector and invokes only `/usr/bin/strace` with file, network, process,
-and signal tracing enabled. The workload runs with an empty environment from
-`/work`; its trace is written to `/out/raw`. Shell parsing is not used.
+and signal tracing enabled, including `-ttt` timestamps. The workload runs
+with an empty environment from `/work`; its trace is written to `/out/raw`.
+Shell parsing is not used.
 
 The runner refuses to start unless the image contains
 `/etc/agentseal-sandbox`, a root-owned, non-writable regular file containing

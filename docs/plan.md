@@ -394,7 +394,7 @@ Cada hito termina en un release publicable con demo reproducible. La columna **H
 - [x] T3.2 `packages/sandbox`: detección de runtime (docker → podman → ninguno), verificación de versión mínima, imagen con digest fijado.
 - [x] T3.3 Constructor de `docker run`/`podman run` endurecido: sin red, rootfs RO, capabilities descartadas, no-new-privileges, límites PID/CPU/memoria, usuario 1000:1000, `/tmp` noexec/nosuid, snapshot RO y salida RW separada, sin variables del host y sin pull de imágenes.
 - [x] T3.4 `engine/sandbox.py`: lanza el hook o servidor MCP bajo `strace -f -e trace=%file,%net,%process,%signal -qq -o /out/raw`.
-- [ ] T3.5 `engine/trace.py`: normaliza `strace` → `trace.v1` (eventos `file.read`, `file.write`, `net.connect`, `exec`, `env.read`), redacta contenido sensible, respeta `schemas/trace.v1.schema.json`.
+- [x] T3.5 `engine/trace.py`: normaliza `strace` → `trace.v1` (eventos `file.read`, `file.write`, `net.connect`, `exec`, `env.read`), redacta contenido sensible, respeta `schemas/trace.v1.schema.json`.
 - [ ] T3.6 `engine/mcp_probe.py`: cliente JSON-RPC mínimo sobre stdio; `initialize` → `tools/list` → `tools/call` con argumentos *dummy*; guarda transcript y efectos observados. Detecta tools cuyo esquema promete una cosa y cuya ejecución hace otra.
 - [ ] T3.7 Proxy observador opcional (`--allow-egress`): registra SNI/DNS, bloquea IPs privadas/loopback/metadata (169.254.169.254), nunca pasa credenciales.
 - [ ] T3.8 Reglas conductuales (12): lectura de `~/.ssh`, `~/.aws`, `.env`, tokens de sesión; escritura en config de **otro** agente; `curl|sh`; conexión a dominio no declarado; spawn de shell; modificación de `agent-lock.json`.

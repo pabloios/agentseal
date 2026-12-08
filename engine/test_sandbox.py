@@ -37,6 +37,7 @@ class SandboxRunnerTests(unittest.TestCase):
             [
                 "/usr/bin/strace",
                 "-f",
+                "-ttt",
                 "-e",
                 "trace=%file,%net,%process,%signal",
                 "-qq",

@@ -18,7 +18,15 @@
 | `schemas/trace.v1.schema.json` | Zod | idem | Motor Python (validación) |
 | `schemas/rpc.v1.schema.json` | Zod | idem | Ambos lados |
 
-**Dirección única:** Zod es la fuente; los JSON Schema se generan y se commitean. CI regenera y hace `git diff --exit-code`. El motor Python valida contra los JSON Schema generados con `jsonschema`. Nunca se escribe un esquema a mano en dos sitios.
+**Objetivo de T0.5:** Zod será la fuente; los JSON Schema se generarán y se
+commitearán. CI regenerará y hará `git diff --exit-code`. El motor Python
+validará contra los JSON Schema generados con `jsonschema`. No se mantendrán
+copias manuales del mismo esquema.
+
+T0.5 y el generador de esquemas todavía no están implementados. El esquema
+`trace.v1` se añade como contrato transitorio para T3.5; al completar T0.5 se
+debe incorporar a la fuente Zod y regenerar el archivo, sin cambiar su forma
+pública.
 
 ---
 
