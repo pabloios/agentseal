@@ -70,5 +70,11 @@ maximum 30-second timeout it sends `SIGTERM`, escalates to `SIGKILL` for the
 traced process group, and exits so the container runtime can clean up remaining
 processes in the container.
 
+`engine/mcp_probe.py` launches MCP stdio servers under the same tracer, relays
+newline-delimited JSON-RPC over pipes, and writes the bounded transcript to
+`/out`. It requires the same image marker and uses only a fixed sandbox `PATH`,
+never the host environment. `safe-call` remains opt-in because it invokes tool
+code, even though its dummy arguments and process are sandboxed.
+
 This runner does not start Docker or Podman on the host. End-to-end execution
 remains blocked until the immutable sandbox image is published and pinned.

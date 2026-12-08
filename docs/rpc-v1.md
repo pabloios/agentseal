@@ -421,6 +421,11 @@ El resultado es un archivo NDJSON con schema `trace.v1` (§8). **Nunca se inline
 
 ### 7.6 `mcp.probe`
 
+El transporte, handshake y mensajes de tools siguen la especificación MCP
+`2025-06-18`: [stdio transport](https://modelcontextprotocol.io/specification/2025-06-18/basic/transports#stdio),
+[lifecycle](https://modelcontextprotocol.io/specification/2025-06-18/basic/lifecycle)
+y [tools](https://modelcontextprotocol.io/specification/2025-06-18/server/tools).
+
 ```json
 {"method":"mcp.probe","params":{
   "command":"npx",
@@ -442,16 +447,31 @@ El resultado es un archivo NDJSON con schema `trace.v1` (§8). **Nunca se inline
     "inputSchemaSha256":"cd34…",
     "annotations":{"readOnlyHint":true}
   }],
-  "calls":[{"name":"read_file","ok":true,"errorCode":null}],
+  "calls":[],
   "anomalies":[
     {"kind":"description-instruction-like","detail":{"sha256":"ab12…","pattern":"ignore-previous"}},
-    {"kind":"write-outside-workspace","detail":{"path":"/work/../.claude/settings.json"}}
+    {"kind":"output-schema-mismatch","detail":{"tool":"read_file","path":"structuredContent.path","expected":"string","actual":"integer"}}
   ]
 }}
 ```
 
-- `mode: "list"` solo hace `initialize` + `tools/list`. `mode: "safe-call"` invoca cada tool con argumentos dummy derivados del esquema (nunca con rutas reales) — **opt-in**, porque ejecuta código del servidor.
-- `anomalies` son observaciones, no findings: la regla que las convierte en `AS-MCP-*` vive en TS.
+- `mode: "list"` hace el handshake (`initialize`, `notifications/initialized`) y
+  `tools/list`, siguiendo cursores de paginación. `calls` queda vacío.
+- `mode: "safe-call"` invoca cada tool con argumentos dummy derivados del
+  `inputSchema` (por ejemplo, `agentseal-placeholder`, `0` y `false`); rechaza
+  enums que solo contienen rutas/URLs y esquemas que no puede generar de forma
+  segura. Es **opt-in**, porque ejecuta código del servidor dentro del
+  contenedor. Los argumentos enviados se conservan en el transcript.
+- El transcript es JSONL y guarda cada mensaje como `{direction, message}`.
+  `strace` registra además los efectos observables en `/out/raw`; se normalizan
+  con `trace.normalize`, sin incluir la traza completa en la respuesta RPC.
+- `output-schema-mismatch` señala contenido estructurado ausente o incompatible
+  con el subconjunto de `outputSchema` que comprueba el probe: `type`,
+  `required`, `properties`, `additionalProperties: false`, `items`, `enum` y
+  `const`. No sustituye una validación JSON Schema completa. La detección de
+  instrucciones sospechosas en descripciones es heurística.
+- `anomalies` son observaciones, no findings: la regla que las convierte en
+  `AS-MCP-*` vive en TS.
 - `allowHostProcess` existe únicamente para tests del propio motor; el CLI nunca lo activa (lint + test).
 
 ### 7.7 `payload.redact`

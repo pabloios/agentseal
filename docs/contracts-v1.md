@@ -340,6 +340,11 @@ export interface McpTranscript {
     readonly inputSchemaSha256: string;
     readonly annotations?: Readonly<Record<string, boolean>>;
   }[];
+  readonly calls: readonly {
+    readonly name: string;
+    readonly ok: boolean;
+    readonly errorCode: string | number | null;
+  }[];
   readonly anomalies: readonly { readonly kind: string;
     readonly detail: Readonly<Record<string, string | number | boolean>> }[];
 }
