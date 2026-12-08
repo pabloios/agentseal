@@ -37,8 +37,8 @@ Errors use stable codes:
 - `SANDBOX_RUNTIME_VERSION_UNSUPPORTED`
 
 The sandbox image currently reserves the release-family image reference. The
-published immutable digest must replace the development pin before T3.4 starts
-containers; the run-argument builder rejects the all-zero development digest.
+published immutable digest must replace the development pin before end-to-end
+sandbox runs; the run-argument builder rejects the all-zero development digest.
 
 ## Container run restrictions
 
@@ -53,3 +53,21 @@ directory is mounted writable at `/out`; these paths cannot overlap, be
 symlinks, contain commas, or name filesystem roots. Image pulling is disabled:
 the pinned image must already exist locally. The builder only prepares argv;
 it does not start containers or run repository code.
+
+## Traced workload runner
+
+`engine/sandbox.py` is the container-side runner. It accepts a command as an
+argument vector and invokes only `/usr/bin/strace` with file, network, process,
+and signal tracing enabled. The workload runs with an empty environment from
+`/work`; its trace is written to `/out/raw`. Shell parsing is not used.
+
+The runner refuses to start unless the image contains
+`/etc/agentseal-sandbox`, a root-owned, non-writable regular file containing
+`agentseal-sandbox-v1`. The image must provide this marker before the runner is
+packaged for use. The module is intended to be the container's PID 1: after a
+maximum 30-second timeout it sends `SIGTERM`, escalates to `SIGKILL` for the
+traced process group, and exits so the container runtime can clean up remaining
+processes in the container.
+
+This runner does not start Docker or Podman on the host. End-to-end execution
+remains blocked until the immutable sandbox image is published and pinned.
