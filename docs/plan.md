@@ -392,7 +392,7 @@ Cada hito termina en un release publicable con demo reproducible. La columna **H
 
 - [x] T3.1 `engine/snapshot.py`: copia de solo lectura con allowlist de rutas; excluye `.env*`, `*.pem`, `*.key`, `id_*`, `*.p12`, `.git/objects`, `node_modules`; `tar` con límites y verificación de symlinks (rechaza enlaces que escapan).
 - [x] T3.2 `packages/sandbox`: detección de runtime (docker → podman → ninguno), verificación de versión mínima, imagen con digest fijado.
-- [ ] T3.3 `docker run` endurecido: `--network none --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 128 --memory 512m --cpus 1 --user 1000:1000 --tmpfs /tmp:rw,noexec,nosuid,size=64m`, `env: {}` explícito, `-v snapshot:/work:ro -v scratch:/out:rw`.
+- [x] T3.3 Constructor de `docker run`/`podman run` endurecido: sin red, rootfs RO, capabilities descartadas, no-new-privileges, límites PID/CPU/memoria, usuario 1000:1000, `/tmp` noexec/nosuid, snapshot RO y salida RW separada, sin variables del host y sin pull de imágenes.
 - [ ] T3.4 `engine/sandbox.py`: lanza el hook o servidor MCP bajo `strace -f -e trace=%file,%net,%process,%signal -qq -o /out/raw`.
 - [ ] T3.5 `engine/trace.py`: normaliza `strace` → `trace.v1` (eventos `file.read`, `file.write`, `net.connect`, `exec`, `env.read`), redacta contenido sensible, respeta `schemas/trace.v1.schema.json`.
 - [ ] T3.6 `engine/mcp_probe.py`: cliente JSON-RPC mínimo sobre stdio; `initialize` → `tools/list` → `tools/call` con argumentos *dummy*; guarda transcript y efectos observados. Detecta tools cuyo esquema promete una cosa y cuya ejecución hace otra.

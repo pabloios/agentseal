@@ -37,5 +37,19 @@ Errors use stable codes:
 - `SANDBOX_RUNTIME_VERSION_UNSUPPORTED`
 
 The sandbox image currently reserves the release-family image reference. The
-published immutable digest must replace the development pin before T3.3-T3.4
-start containers.
+published immutable digest must replace the development pin before T3.4 starts
+containers; the run-argument builder rejects the all-zero development digest.
+
+## Container run restrictions
+
+The `createSandboxRunCommand` builder prepares Docker- and Podman-compatible
+`run` arguments. It uses no shell and does not forward the host environment.
+The command drops all capabilities, disables networking, mounts the root
+filesystem read-only, limits PIDs/memory/CPU, enables `no-new-privileges`,
+uses UID/GID `1000:1000`, and provides a noexec/nosuid `/tmp`.
+
+The input snapshot is mounted read-only at `/work`. An empty, separate output
+directory is mounted writable at `/out`; these paths cannot overlap, be
+symlinks, contain commas, or name filesystem roots. Image pulling is disabled:
+the pinned image must already exist locally. The builder only prepares argv;
+it does not start containers or run repository code.
