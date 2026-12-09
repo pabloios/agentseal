@@ -102,7 +102,9 @@ The runner refuses to start unless the image contains
 packaged for use. The module is intended to be the container's PID 1: after a
 maximum 30-second timeout it sends `SIGTERM`, escalates to `SIGKILL` for the
 traced process group, and exits so the container runtime can clean up remaining
-processes in the container.
+processes in the container. Workload stdout and stderr are written to exclusive,
+mode-0600 files at `/out/stdout.log` and `/out/stderr.log`; they never share the
+RPC engine's stdout protocol stream.
 
 `engine/mcp_probe.py` launches MCP stdio servers under the same tracer, relays
 newline-delimited JSON-RPC over pipes, and writes the bounded transcript to

@@ -4,8 +4,9 @@ import signal
 import stat
 import subprocess
 import sys
+from contextlib import ExitStack
 from dataclasses import dataclass
-from typing import Sequence
+from typing import BinaryIO, Sequence
 
 from engine.egress_proxy import (
     EgressProxyError,
@@ -19,7 +20,10 @@ STRACE_EXECUTABLE = "/usr/bin/strace"
 SANDBOX_MARKER = "/etc/agentseal-sandbox"
 SANDBOX_MARKER_CONTENT = b"agentseal-sandbox-v1\n"
 SANDBOX_WORKING_DIRECTORY = "/work"
+OUTPUT_DIRECTORY = "/out"
 TRACE_OUTPUT = "/out/raw"
+WORKLOAD_STDOUT = "stdout.log"
+WORKLOAD_STDERR = "stderr.log"
 MAX_TIMEOUT_SECONDS = 30
 
 
@@ -114,36 +118,56 @@ def run_traced_command(
         else proxy_environment(proxy_bridge.port)
     )
     try:
-        try:
-            process = subprocess.Popen(
-                strace_command,
-                cwd=SANDBOX_WORKING_DIRECTORY,
-                env=environment,
-                stdin=subprocess.DEVNULL,
-                start_new_session=True,
-                close_fds=True,
-                shell=False,
-            )
-        except OSError as error:
-            raise SandboxExecutionError(
-                f"could not start strace: {error}"
-            ) from error
-        try:
-            return SandboxExecutionResult(
-                exit_code=process.wait(timeout=timeout_seconds),
-                timed_out=False,
-            )
-        except subprocess.TimeoutExpired:
-            _signal_process_group(process.pid, signal.SIGTERM)
+        with ExitStack() as output_files:
             try:
-                process.wait(timeout=1)
+                stdout = output_files.enter_context(
+                    _open_output_file(os.path.join(OUTPUT_DIRECTORY, WORKLOAD_STDOUT))
+                )
+                stderr = output_files.enter_context(
+                    _open_output_file(os.path.join(OUTPUT_DIRECTORY, WORKLOAD_STDERR))
+                )
+            except OSError as error:
+                raise SandboxExecutionError(
+                    "could not create workload output files"
+                ) from error
+            try:
+                process = subprocess.Popen(
+                    strace_command,
+                    cwd=SANDBOX_WORKING_DIRECTORY,
+                    env=environment,
+                    stdin=subprocess.DEVNULL,
+                    stdout=stdout,
+                    stderr=stderr,
+                    start_new_session=True,
+                    close_fds=True,
+                    shell=False,
+                )
+            except OSError as error:
+                raise SandboxExecutionError(
+                    f"could not start strace: {error}"
+                ) from error
+            try:
+                return SandboxExecutionResult(
+                    exit_code=process.wait(timeout=timeout_seconds),
+                    timed_out=False,
+                )
             except subprocess.TimeoutExpired:
-                _signal_process_group(process.pid, signal.SIGKILL)
-                process.wait()
-            return SandboxExecutionResult(exit_code=124, timed_out=True)
+                _signal_process_group(process.pid, signal.SIGTERM)
+                try:
+                    process.wait(timeout=1)
+                except subprocess.TimeoutExpired:
+                    _signal_process_group(process.pid, signal.SIGKILL)
+                    process.wait()
+                return SandboxExecutionResult(exit_code=124, timed_out=True)
     finally:
         if proxy_bridge is not None:
             proxy_bridge.close()
+
+
+def _open_output_file(path: str) -> BinaryIO:
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+    descriptor = os.open(path, flags, 0o600)
+    return os.fdopen(descriptor, "wb")
 
 
 def main(argv: Sequence[str] | None = None) -> int:

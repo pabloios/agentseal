@@ -1,7 +1,9 @@
 import signal
 import stat
 import subprocess
+import tempfile
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, call, patch
 
@@ -29,6 +31,13 @@ class FakeProcess:
 
 
 class SandboxRunnerTests(unittest.TestCase):
+    def setUp(self):
+        self.output_directory = tempfile.TemporaryDirectory()
+        patcher = patch("sandbox.OUTPUT_DIRECTORY", self.output_directory.name, create=True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.addCleanup(self.output_directory.cleanup)
+
     def test_builds_strace_argv_without_shell_interpretation(self):
         argv = build_strace_command(["/work/my hook.sh", ";", "echo unsafe"])
 
@@ -82,9 +91,15 @@ class SandboxRunnerTests(unittest.TestCase):
 
     def test_starts_only_strace_with_empty_environment_and_container_workdir(self):
         process = FakeProcess([7])
+
+        def start_process(_command, **kwargs):
+            kwargs["stdout"].write(b"workload stdout")
+            kwargs["stderr"].write(b"workload stderr")
+            return process
+
         with (
             patch("sandbox.assert_sandbox_container"),
-            patch("sandbox.subprocess.Popen", return_value=process) as popen,
+            patch("sandbox.subprocess.Popen", side_effect=start_process) as popen,
         ):
             result = run_traced_command(["/work/hook.sh"])
 
@@ -96,6 +111,19 @@ class SandboxRunnerTests(unittest.TestCase):
         self.assertEqual(kwargs["cwd"], "/work")
         self.assertEqual(kwargs["env"], {})
         self.assertIs(kwargs["stdin"], subprocess.DEVNULL)
+        self.assertIsNot(kwargs["stdout"], kwargs["stderr"])
+        self.assertTrue(kwargs["stdout"].closed)
+        self.assertTrue(kwargs["stderr"].closed)
+        self.assertEqual(
+            Path(self.output_directory.name, "stdout.log").read_bytes(), b"workload stdout"
+        )
+        self.assertEqual(
+            Path(self.output_directory.name, "stderr.log").read_bytes(), b"workload stderr"
+        )
+        self.assertEqual(
+            Path(self.output_directory.name, "stdout.log").stat().st_mode & 0o777,
+            0o600,
+        )
         self.assertTrue(kwargs["start_new_session"])
         self.assertFalse(kwargs["shell"])
 
@@ -127,6 +155,19 @@ class SandboxRunnerTests(unittest.TestCase):
             },
         )
         bridge.close.assert_called_once()
+
+    def test_refuses_to_overwrite_existing_workload_output(self):
+        stdout_path = Path(self.output_directory.name, "stdout.log")
+        stdout_path.write_text("preserve", encoding="utf-8")
+        with (
+            patch("sandbox.assert_sandbox_container"),
+            patch("sandbox.subprocess.Popen") as popen,
+        ):
+            with self.assertRaises(SandboxExecutionError):
+                run_traced_command(["/work/hook.sh"])
+
+        self.assertEqual(stdout_path.read_text(encoding="utf-8"), "preserve")
+        popen.assert_not_called()
 
     def test_timeout_terminates_then_kills_the_traced_process_group(self):
         process = FakeProcess(
