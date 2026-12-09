@@ -182,9 +182,13 @@ def is_excluded(relative: str, path: Path, source: Path, archive: Path) -> bool:
     if path.absolute() == archive:
         return True
 
+    if any(part in {".aws", ".ssh", ".gnupg"} for part in parts):
+        return True
     if name.startswith(".env"):
         return True
-    if name.lower().endswith((".pem", ".key", ".p12")):
+    if name == ".netrc":
+        return True
+    if name.lower().endswith((".pem", ".key", ".p12", ".pfx")):
         return True
     if name.startswith("id_"):
         return True

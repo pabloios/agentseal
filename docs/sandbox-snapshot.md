@@ -30,7 +30,9 @@ They can be overridden with `--max-files`, `--max-file-bytes` and
 The snapshot excludes:
 
 - files and directories named `.env` or beginning with `.env`;
-- `*.pem`, `*.key` and `*.p12`;
+- `.netrc`;
+- all `.aws`, `.ssh` and `.gnupg` directories;
+- `*.pem`, `*.key`, `*.p12` and `*.pfx`;
 - files beginning with `id_`;
 - `node_modules`;
 - `.git/objects`;

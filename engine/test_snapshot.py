@@ -26,7 +26,13 @@ class SnapshotTests(unittest.TestCase):
         )
         (self.source / ".env.local").write_text("TOKEN=secret", encoding="utf-8")
         (self.source / "private.pem").write_bytes(b"private")
+        (self.source / "private.pfx").write_bytes(b"private")
         (self.source / "id_rsa").write_bytes(b"key")
+        for directory in (".ssh", ".aws", ".gnupg"):
+            sensitive_directory = self.source / directory
+            sensitive_directory.mkdir()
+            (sensitive_directory / "credentials").write_text("secret", encoding="utf-8")
+        (self.source / ".netrc").write_text("machine example login user", encoding="utf-8")
         (self.source / "node_modules").mkdir()
         (self.source / "node_modules" / "package.js").write_text("x", encoding="utf-8")
         (self.source / ".git").mkdir()
@@ -44,7 +50,10 @@ class SnapshotTests(unittest.TestCase):
             self.assertIn(".git/config", names)
             self.assertNotIn(".env.local", names)
             self.assertNotIn("private.pem", names)
+            self.assertNotIn("private.pfx", names)
             self.assertNotIn("id_rsa", names)
+            self.assertFalse(any(name.startswith((".ssh/", ".aws/", ".gnupg/")) for name in names))
+            self.assertNotIn(".netrc", names)
             self.assertNotIn("node_modules/package.js", names)
             self.assertNotIn(".git/objects/blob", names)
             for member in tar.getmembers():

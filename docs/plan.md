@@ -390,7 +390,7 @@ Cada hito termina en un release publicable con demo reproducible. La columna **H
 
 **Tareas**
 
-- [x] T3.1 `engine/snapshot.py`: copia de solo lectura con allowlist de rutas; excluye `.env*`, `*.pem`, `*.key`, `id_*`, `*.p12`, `.git/objects`, `node_modules`; `tar` con límites y verificación de symlinks (rechaza enlaces que escapan).
+- [x] T3.1 `engine/snapshot.py`: copia de solo lectura con allowlist de rutas; excluye `.env*`, `.netrc`, `.aws/**`, `.ssh/**`, `.gnupg/**`, `*.pem`, `*.key`, `id_*`, `*.p12`, `*.pfx`, `.git/objects`, `node_modules`; `tar` con límites y verificación de symlinks (rechaza enlaces que escapan).
 - [x] T3.2 `packages/sandbox`: detección de runtime (docker → podman → ninguno), verificación de versión mínima, imagen con digest fijado.
 - [x] T3.3 Constructor de `docker run`/`podman run` endurecido: sin red, rootfs RO, capabilities descartadas, no-new-privileges, límites PID/CPU/memoria, usuario 1000:1000, `/tmp` noexec/nosuid, snapshot RO y salida RW separada, sin variables del host y sin pull de imágenes.
 - [x] T3.4 `engine/sandbox.py`: lanza el hook o servidor MCP bajo `strace -f -e trace=%file,%net,%process,%signal -qq -o /out/raw`.
