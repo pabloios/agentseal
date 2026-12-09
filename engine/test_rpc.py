@@ -1,7 +1,12 @@
+import hashlib
 import json
+import shutil
 import sys
+import tarfile
+import tempfile
 import unittest
 from io import BytesIO
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -197,6 +202,100 @@ class EngineRpcTests(unittest.TestCase):
         self.assertFalse(response["ok"])
         self.assertEqual(response["error"]["code"], "CAPABILITY_MISSING")
         run.assert_not_called()
+
+    def test_snapshot_create_returns_digest_and_shutdown_can_keep_artifacts(self):
+        with tempfile.TemporaryDirectory() as source_directory:
+            source = Path(source_directory)
+            (source / "AGENTS.md").write_text("sandbox input", encoding="utf-8")
+            requests = (
+                _request("r-0", "engine.info")
+                + _request("r-1", "snapshot.create", params={"root": str(source)})
+                + _request("r-2", "engine.shutdown", params={"keepArtifacts": True})
+            )
+            output = BytesIO()
+
+            serve(BytesIO(requests), output)
+
+            info, response, _ = [
+                json.loads(line) for line in output.getvalue().splitlines()
+            ]
+            self.assertTrue(info["result"]["capabilities"]["snapshot"])
+            self.assertTrue(response["ok"])
+            result = response["result"]
+            archive = Path(result["tarPath"])
+            try:
+                self.assertEqual(set(result), {"tarPath", "sha256", "fileCount", "bytes"})
+                self.assertEqual(result["sha256"], hashlib.sha256(archive.read_bytes()).hexdigest())
+                self.assertEqual(result["fileCount"], 1)
+                self.assertGreater(result["bytes"], 0)
+                with tarfile.open(archive, "r") as snapshot:
+                    self.assertEqual(snapshot.getnames(), ["AGENTS.md"])
+            finally:
+                shutil.rmtree(archive.parent)
+
+    def test_snapshot_create_rejects_unknown_fields_and_oversized_limits(self):
+        requests = _request("r-0", "engine.info") + _request(
+            "r-1",
+            "snapshot.create",
+            params={"root": "/tmp", "maxFiles": 5001, "unknown": True},
+        )
+        output = BytesIO()
+
+        serve(BytesIO(requests), output)
+
+        _, response = [json.loads(line) for line in output.getvalue().splitlines()]
+        self.assertFalse(response["ok"])
+        self.assertEqual(response["error"]["code"], "INVALID_PARAMS")
+
+    def test_snapshot_create_rejects_limits_above_engine_defaults(self):
+        requests = _request("r-0", "engine.info") + _request(
+            "r-1",
+            "snapshot.create",
+            params={"root": "/tmp", "maxFiles": 5001},
+        )
+        output = BytesIO()
+
+        serve(BytesIO(requests), output)
+
+        _, response = [json.loads(line) for line in output.getvalue().splitlines()]
+        self.assertFalse(response["ok"])
+        self.assertEqual(response["error"]["code"], "INVALID_PARAMS")
+
+    def test_snapshot_create_artifacts_are_removed_without_keep_artifacts(self):
+        with tempfile.TemporaryDirectory() as source_directory:
+            source = Path(source_directory)
+            (source / "AGENTS.md").write_text("sandbox input", encoding="utf-8")
+            requests = _request("r-0", "engine.info") + _request(
+                "r-1", "snapshot.create", params={"root": str(source)}
+            )
+            output = BytesIO()
+
+            serve(BytesIO(requests), output)
+
+            _, response = [json.loads(line) for line in output.getvalue().splitlines()]
+            self.assertTrue(response["ok"])
+            self.assertFalse(Path(response["result"]["tarPath"]).exists())
+
+    def test_snapshot_create_reports_escaping_symlinks_without_exposing_paths(self):
+        with tempfile.TemporaryDirectory() as source_directory:
+            source = Path(source_directory)
+            outside = source.parent / f"{source.name}-outside"
+            outside.write_text("outside", encoding="utf-8")
+            (source / "escape").symlink_to(outside)
+            requests = _request("r-0", "engine.info") + _request(
+                "r-1", "snapshot.create", params={"root": str(source)}
+            )
+            output = BytesIO()
+
+            try:
+                serve(BytesIO(requests), output)
+            finally:
+                outside.unlink()
+
+            _, response = [json.loads(line) for line in output.getvalue().splitlines()]
+            self.assertFalse(response["ok"])
+            self.assertEqual(response["error"]["code"], "SYMLINK_REJECTED")
+            self.assertNotIn(str(source), response["error"]["message"])
 
 
 def _request(

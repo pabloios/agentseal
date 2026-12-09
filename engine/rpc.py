@@ -1,9 +1,21 @@
+import hashlib
 import json
 import platform
+import shutil
 import sys
+import tempfile
+from pathlib import Path
 from time import monotonic
 from typing import BinaryIO
 
+from engine.snapshot import (
+    DEFAULT_MAX_FILES,
+    DEFAULT_MAX_TOTAL_BYTES,
+    SnapshotError,
+    SnapshotLimitError,
+    SnapshotSymlinkError,
+    create_snapshot,
+)
 from engine.sandbox import (
     MAX_TIMEOUT_SECONDS,
     SandboxEnvironmentError,
@@ -36,6 +48,15 @@ _KNOWN_METHODS = {
 
 
 def serve(input_stream: BinaryIO, output_stream: BinaryIO) -> None:
+    with _SessionArtifacts() as artifacts:
+        _serve(input_stream, output_stream, artifacts)
+
+
+def _serve(
+    input_stream: BinaryIO,
+    output_stream: BinaryIO,
+    artifacts: "_SessionArtifacts",
+) -> None:
     handshaken = False
     draining = False
     request_ids: set[str] = set()
@@ -93,8 +114,37 @@ def serve(input_stream: BinaryIO, output_stream: BinaryIO) -> None:
                 handshaken = True
             elif request["method"] == "engine.shutdown":
                 _require_shutdown_params(request["params"])
+                if request["params"]["keepArtifacts"]:
+                    artifacts.preserve()
                 response = _success(request_id, {"shutdown": True}, started)
                 shutdown = True
+            elif request["method"] == "snapshot.create":
+                root, max_files, max_bytes = _snapshot_params(request["params"])
+                archive = artifacts.snapshot_path(request_id)
+                try:
+                    result = create_snapshot(
+                        root,
+                        archive,
+                        max_files=max_files,
+                        max_total_bytes=max_bytes,
+                    )
+                except SnapshotSymlinkError as error:
+                    raise RpcRequestError(
+                        "SYMLINK_REJECTED", "snapshot contains a symlink outside its root"
+                    ) from error
+                except SnapshotLimitError as error:
+                    raise RpcRequestError(
+                        "LIMIT_EXCEEDED", "snapshot exceeds configured limits"
+                    ) from error
+                except (SnapshotError, OSError) as error:
+                    raise RpcRequestError(
+                        "SNAPSHOT_FAILED", "snapshot could not be created"
+                    ) from error
+                response = _success(
+                    request_id,
+                    _snapshot_result(archive, result),
+                    started,
+                )
             elif request["method"] == "sandbox.run":
                 command, timeout_seconds = _sandbox_params(request["params"])
                 if not _sandbox_available():
@@ -210,7 +260,7 @@ def _engine_info() -> dict[str, object]:
         "capabilities": {
             "unicode": False,
             "ast": [],
-            "snapshot": False,
+            "snapshot": True,
             "sandbox": {
                 "available": _sandbox_available(),
                 "runtime": None,
@@ -230,6 +280,68 @@ def _sandbox_available() -> bool:
     except SandboxEnvironmentError:
         return False
     return True
+
+
+class _SessionArtifacts:
+    def __init__(self) -> None:
+        self.directory: Path | None = None
+        self.keep = False
+
+    def __enter__(self) -> "_SessionArtifacts":
+        return self
+
+    def __exit__(self, _exception_type: object, _exception: object, _traceback: object) -> None:
+        if self.directory is not None and not self.keep:
+            shutil.rmtree(self.directory)
+
+    def snapshot_path(self, request_id: str) -> Path:
+        if self.directory is None:
+            self.directory = Path(tempfile.mkdtemp(prefix="agentseal-rpc-"))
+        return self.directory / f"snapshot-{request_id}.tar"
+
+    def preserve(self) -> None:
+        self.keep = True
+
+
+def _snapshot_params(params: dict[str, object]) -> tuple[str, int, int]:
+    if set(params) - {"root", "maxFiles", "maxBytes"} or "root" not in params:
+        raise RpcRequestError(
+            "INVALID_PARAMS", "snapshot.create requires root and optional maxFiles/maxBytes"
+        )
+
+    root = params["root"]
+    if not isinstance(root, str) or not Path(root).is_absolute() or "\0" in root:
+        raise RpcRequestError("INVALID_PARAMS", "snapshot root must be an absolute path")
+
+    max_files = params.get("maxFiles", DEFAULT_MAX_FILES)
+    if (
+        isinstance(max_files, bool)
+        or not isinstance(max_files, int)
+        or not 1 <= max_files <= DEFAULT_MAX_FILES
+    ):
+        raise RpcRequestError("INVALID_PARAMS", "snapshot maxFiles is outside the allowed range")
+
+    max_bytes = params.get("maxBytes", DEFAULT_MAX_TOTAL_BYTES)
+    if (
+        isinstance(max_bytes, bool)
+        or not isinstance(max_bytes, int)
+        or not 1 <= max_bytes <= DEFAULT_MAX_TOTAL_BYTES
+    ):
+        raise RpcRequestError("INVALID_PARAMS", "snapshot maxBytes is outside the allowed range")
+    return root, max_files, max_bytes
+
+
+def _snapshot_result(archive: Path, result: dict[str, object]) -> dict[str, object]:
+    digest = hashlib.sha256()
+    with archive.open("rb") as snapshot:
+        for chunk in iter(lambda: snapshot.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return {
+        "tarPath": str(archive),
+        "sha256": digest.hexdigest(),
+        "fileCount": result["fileCount"],
+        "bytes": result["totalBytes"],
+    }
 
 
 def _sandbox_params(params: dict[str, object]) -> tuple[list[str], float]:

@@ -145,14 +145,14 @@ motor  → {"v":1,"id":"r-0","ok":true,"result":{...}}
 
 **Capacidad ausente ≠ error fatal.** El cliente comprueba `capabilities` y, si falta, no llama al método (evita timeouts y mensajes confusos). Si llama de todos modos → `CAPABILITY_MISSING`.
 
-El servidor RPC inicial solo expone `engine.info` y `engine.shutdown`, por lo
-que las capacidades de análisis son `false` hasta que sus métodos se registren.
-La disponibilidad del runtime de contenedor se detecta en TypeScript y se
-integrará con `sandbox.run`; no se infiere desde el proceso Python.
+El servidor RPC expone `engine.info`, `engine.shutdown`, `snapshot.create` y
+`sandbox.run`. `sandbox.run` solo se anuncia disponible dentro de la imagen
+AgentSeal. Las demás capacidades de análisis siguen `false` hasta que se
+registren sus métodos.
 
 ### 4.3 Apagado
 
-- **Ordenado:** `engine.shutdown` con `{ "keepArtifacts": false }`. El motor limpia `runs/<id>/` y responde antes de salir con `0`.
+- **Ordenado:** `engine.shutdown` con `{ "keepArtifacts": false }`. El motor elimina los artefactos temporales de la sesión y responde antes de salir con `0`; `true` conserva los artefactos.
 - **SIGTERM:** cancela la operación en curso (ver §5.3), limpia y sale en < 2 s.
 - **EOF en stdin:** equivale a SIGTERM. Esto es la red de seguridad contra huérfanos.
 - **SIGKILL:** solo tras 3 s sin salir. El cliente marca la sesión como `DIRTY` y limpia `runs/` por edad (> 24 h).
@@ -322,28 +322,24 @@ interface RpcError {
 
 ### 7.3 `snapshot.create`
 
+**Implementación actual:** acepta `root` absoluto y `maxFiles`/`maxBytes`
+opcionales, limitados a 5 000 archivos y 64 MiB (1 MiB por archivo). Las listas
+`include`/`exclude` y el resumen `skipped` del contrato objetivo aún no se
+implementan: se aplican las exclusiones sensibles predeterminadas de
+`engine/snapshot.py`. La respuesta incluye `tarPath`, `sha256`, `fileCount` y
+`bytes`; el tar se guarda en un directorio temporal privado de la sesión.
+`engine.shutdown` borra ese directorio salvo que `keepArtifacts` sea `true`.
+
 ```json
-{"method":"snapshot.create","params":{
-  "root":"/Users/x/proj",
-  "include":["CLAUDE.md","AGENTS.md",".claude/**","SKILL.md","**/SKILL.md",".mcp.json",".cursor/**"],
-  "exclude":[".git/**","node_modules/**","**/*.pem"],
-  "maxBytes":536870912,
-  "maxFiles":10000
-}}
+{"v":1,"id":"r-1","method":"snapshot.create","params":{"root":"/Users/x/proj","maxBytes":67108864,"maxFiles":5000}}
 ```
 
 ```json
-{"ok":true,"result":{
-  "tarPath":"/Users/x/.agentseal/runs/run-9f3/snapshot.tar",
-  "sha256":"c41a…",
-  "fileCount":37,
-  "bytes":184320,
-  "skipped":[{"path":"node_modules","reason":"excluded"},{"path":"big.bin","reason":"size"}]
-}}
+{"v":1,"id":"r-1","ok":true,"result":{"tarPath":"/tmp/agentseal-rpc-…/snapshot-r-1.tar","sha256":"c41a…","fileCount":37,"bytes":184320},"elapsedMs":412}
 ```
 
-- `include` vacío = todas las superficies conocidas.
-- Cada ruta se resuelve con `realpath` y debe quedar bajo `root`; enlaces que escapan → `SYMLINK_REJECTED` (no se sigue, no se ignora).
+- **Contrato objetivo, aún pendiente:** `include` vacío seleccionará todas las superficies conocidas; cada ruta se resolverá con `realpath` y deberá quedar bajo `root`.
+- Los enlaces que escapan se rechazan con `SYMLINK_REJECTED` (no se siguen ni se ignoran).
 - `EXCLUDED` por defecto, no negociable: `.env*`, `*.pem`, `*.key`, `id_*`, `*.p12`, `*.pfx`, `.netrc`, `.aws/**`, `.ssh/**`, `.gnupg/**`.
 - El tar es de solo lectura por construcción (nunca se escribe en `root`).
 
