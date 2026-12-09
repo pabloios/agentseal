@@ -25,7 +25,7 @@ const info = {
     ast: [],
     snapshot: true,
     sandbox: {
-      available: false,
+      available: true,
       runtime: null,
       runtimeVersion: null,
       imageDigest: null
@@ -41,6 +41,11 @@ input.on('line', line => {
     ? info
     : request.method === 'fixture.echo'
       ? request.params
+      : request.method === 'sandbox.run'
+        ? {
+            exitCode: 0,
+            timedOut: false
+          }
       : request.method === 'snapshot.create'
         ? request.params.root === '/work/invalid-response'
           ? {
@@ -117,6 +122,62 @@ describe('EngineClient', () => {
     await expect(
       client.createSnapshot({ root: '/work/invalid-response' }),
     ).rejects.toMatchObject({ code: 'PROTOCOL_ERROR' });
+    await client.close();
+  });
+
+  it('runs a sandbox command through the RPC client', async () => {
+    const client = await EngineClient.connect({
+      executable: process.execPath,
+      args: ['-e', fakeEngine],
+      cwd: process.cwd(),
+      env: {},
+    });
+
+    await expect(
+      client.runSandbox({ command: ['/work/hook.sh'], timeoutMs: 1_000 }),
+    ).resolves.toEqual({ exitCode: 0, timedOut: false });
+    await client.close();
+  });
+
+  it('rejects invalid sandbox requests and malformed results', async () => {
+    const malformedResultEngine = fakeEngine.replace(
+      'exitCode: 0,',
+      "exitCode: 'invalid',",
+    );
+    const client = await EngineClient.connect({
+      executable: process.execPath,
+      args: ['-e', malformedResultEngine],
+      cwd: process.cwd(),
+      env: {},
+    });
+
+    await expect(client.runSandbox({ command: [] })).rejects.toMatchObject({
+      code: 'INVALID_PARAMS',
+    });
+    await expect(
+      client.runSandbox({ command: ['/work/hook.sh'], timeoutMs: 30_001 }),
+    ).rejects.toMatchObject({ code: 'INVALID_PARAMS' });
+    await expect(
+      client.runSandbox({ command: ['/work/hook.sh'], timeoutMs: 2_000 }, 2_000),
+    ).rejects.toMatchObject({ code: 'INVALID_PARAMS' });
+    await expect(
+      client.runSandbox({ command: ['/work/hook.sh'] }),
+    ).rejects.toMatchObject({ code: 'PROTOCOL_ERROR' });
+    await client.close();
+  });
+
+  it('does not call sandbox.run when the engine lacks the capability', async () => {
+    const unavailableEngine = fakeEngine.replace('available: true', 'available: false');
+    const client = await EngineClient.connect({
+      executable: process.execPath,
+      args: ['-e', unavailableEngine],
+      cwd: process.cwd(),
+      env: {},
+    });
+
+    await expect(
+      client.runSandbox({ command: ['/work/hook.sh'] }),
+    ).rejects.toMatchObject({ code: 'CAPABILITY_MISSING' });
     await client.close();
   });
 

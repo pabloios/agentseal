@@ -59,6 +59,16 @@ export interface SnapshotArtifact {
   readonly bytes: number;
 }
 
+export interface SandboxRunInput {
+  readonly command: readonly string[];
+  readonly timeoutMs?: number;
+}
+
+export interface SandboxRunResult {
+  readonly exitCode: number;
+  readonly timedOut: boolean;
+}
+
 export class EngineClientError extends Error {
   constructor(
     readonly code: string,
@@ -170,6 +180,33 @@ export class EngineClient {
     if (input.maxBytes !== undefined) params['maxBytes'] = input.maxBytes;
     if (input.maxFiles !== undefined) params['maxFiles'] = input.maxFiles;
     return parseSnapshotArtifact(await this.request('snapshot.create', params, deadlineMs));
+  }
+
+  async runSandbox(
+    input: SandboxRunInput,
+    deadlineMs = Math.max(30_000, (input.timeoutMs ?? 30_000) + 5_000),
+  ): Promise<SandboxRunResult> {
+    const timeoutMs = input.timeoutMs ?? 30_000;
+    if (
+      !Array.isArray(input.command) ||
+      input.command.length === 0 ||
+      input.command.some(
+        (argument) => typeof argument !== 'string' || argument.length === 0 || argument.includes('\0'),
+      ) ||
+      !Number.isSafeInteger(timeoutMs) ||
+      timeoutMs < 1 ||
+      timeoutMs > 30_000 ||
+      deadlineMs <= timeoutMs
+    ) {
+      throw new EngineClientError('INVALID_PARAMS', 'invalid sandbox.run parameters');
+    }
+    if (!this.info.capabilities.sandbox.available) {
+      throw new EngineClientError('CAPABILITY_MISSING', 'sandbox.run is unavailable');
+    }
+
+    return parseSandboxRunResult(
+      await this.request('sandbox.run', { command: input.command, timeoutMs }, deadlineMs),
+    );
   }
 
   async close(keepArtifacts = false): Promise<void> {
@@ -427,6 +464,21 @@ function parseSnapshotArtifact(value: unknown): SnapshotArtifact {
     sha256: value['sha256'],
     fileCount,
     bytes,
+  };
+}
+
+function parseSandboxRunResult(value: unknown): SandboxRunResult {
+  if (
+    !isRecord(value) ||
+    typeof value['exitCode'] !== 'number' ||
+    !Number.isSafeInteger(value['exitCode']) ||
+    typeof value['timedOut'] !== 'boolean'
+  ) {
+    throw new EngineClientError('PROTOCOL_ERROR', 'sandbox.run response is invalid');
+  }
+  return {
+    exitCode: value['exitCode'],
+    timedOut: value['timedOut'],
   };
 }
 
