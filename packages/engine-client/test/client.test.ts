@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { EngineClient, EngineClientError } from '../src/index.js';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createHash } from 'node:crypto';
 
 const fakeEngine = `
 const readline = require('node:readline');
@@ -19,7 +23,7 @@ const info = {
   capabilities: {
     unicode: false,
     ast: [],
-    snapshot: false,
+    snapshot: true,
     sandbox: {
       available: false,
       runtime: null,
@@ -37,6 +41,20 @@ input.on('line', line => {
     ? info
     : request.method === 'fixture.echo'
       ? request.params
+      : request.method === 'snapshot.create'
+        ? request.params.root === '/work/invalid-response'
+          ? {
+              tarPath: '/tmp/snapshot-fixture.tar',
+              sha256: 'invalid',
+              fileCount: 1,
+              bytes: 42
+            }
+          : {
+              tarPath: '/tmp/snapshot-fixture.tar',
+              sha256: 'a'.repeat(64),
+              fileCount: 1,
+              bytes: 42
+            }
       : { shutdown: true };
   process.stdout.write(JSON.stringify({
     v: 1,
@@ -63,6 +81,43 @@ describe('EngineClient', () => {
       value: 'ok',
     });
     await expect(client.close()).resolves.toBeUndefined();
+  });
+
+  it('creates a typed snapshot through the RPC client', async () => {
+    const client = await EngineClient.connect({
+      executable: process.execPath,
+      args: ['-e', fakeEngine],
+      cwd: process.cwd(),
+      env: {},
+    });
+
+    await expect(client.createSnapshot({ root: '/work/project', maxFiles: 50 })).resolves.toEqual({
+      tarPath: '/tmp/snapshot-fixture.tar',
+      sha256: 'a'.repeat(64),
+      fileCount: 1,
+      bytes: 42,
+    });
+    await client.close();
+  });
+
+  it('rejects invalid snapshot inputs and malformed snapshot responses', async () => {
+    const client = await EngineClient.connect({
+      executable: process.execPath,
+      args: ['-e', fakeEngine],
+      cwd: process.cwd(),
+      env: {},
+    });
+
+    await expect(client.createSnapshot({ root: 'relative/path' })).rejects.toMatchObject({
+      code: 'INVALID_PARAMS',
+    });
+    await expect(
+      client.createSnapshot({ root: '/work/project', maxBytes: 0 }),
+    ).rejects.toMatchObject({ code: 'INVALID_PARAMS' });
+    await expect(
+      client.createSnapshot({ root: '/work/invalid-response' }),
+    ).rejects.toMatchObject({ code: 'PROTOCOL_ERROR' });
+    await client.close();
   });
 
   it('reports a missing engine executable with a stable error code', async () => {
@@ -108,5 +163,36 @@ describe('EngineClient', () => {
     expect(client.info.protocolVersion).toBe(1);
     expect(client.info.capabilities.sandbox.available).toBe(false);
     await client.close();
+  });
+
+  it('creates a snapshot with the real Python engine', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'agentseal-rpc-snapshot-source-'));
+    const inputFile = join(root, 'AGENTS.md');
+    let client: EngineClient | undefined;
+    try {
+      await writeFile(inputFile, 'snapshot through RPC\n');
+      const cwd = process.cwd();
+      client = await EngineClient.connect({
+        executable: process.platform === 'win32' ? 'python' : 'python3',
+        args: ['-m', 'engine.rpc'],
+        cwd,
+        env: {
+          PATH: process.env['PATH'] ?? '',
+          PYTHONIOENCODING: 'utf-8',
+          PYTHONPATH: cwd,
+        },
+      });
+
+      const snapshot = await client.createSnapshot({ root });
+      expect(snapshot.sha256).toBe(
+        createHash('sha256').update(await readFile(snapshot.tarPath)).digest('hex'),
+      );
+      expect(snapshot.fileCount).toBe(1);
+      expect(snapshot.bytes).toBeGreaterThan(0);
+      await client.close();
+    } finally {
+      if (client !== undefined) await client.close();
+      await rm(root, { recursive: true, force: true });
+    }
   });
 });

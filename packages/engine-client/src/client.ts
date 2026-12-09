@@ -46,6 +46,19 @@ export interface EngineInfo {
   };
 }
 
+export interface SnapshotCreateInput {
+  readonly root: string;
+  readonly maxBytes?: number;
+  readonly maxFiles?: number;
+}
+
+export interface SnapshotArtifact {
+  readonly tarPath: string;
+  readonly sha256: string;
+  readonly fileCount: number;
+  readonly bytes: number;
+}
+
 export class EngineClientError extends Error {
   constructor(
     readonly code: string,
@@ -134,6 +147,29 @@ export class EngineClient {
       return Promise.reject(new EngineClientError('INVALID_PARAMS', 'invalid RPC request'));
     }
     return this.send(method, params, deadlineMs);
+  }
+
+  async createSnapshot(
+    input: SnapshotCreateInput,
+    deadlineMs = 60_000,
+  ): Promise<SnapshotArtifact> {
+    if (!isAbsolute(input.root) || input.root.includes('\0')) {
+      throw new EngineClientError('INVALID_PARAMS', 'snapshot root must be an absolute path');
+    }
+    if (
+      (input.maxBytes !== undefined && !isPositiveSafeInteger(input.maxBytes)) ||
+      (input.maxFiles !== undefined && !isPositiveSafeInteger(input.maxFiles))
+    ) {
+      throw new EngineClientError('INVALID_PARAMS', 'snapshot limits must be positive integers');
+    }
+    if (!this.info.capabilities.snapshot) {
+      throw new EngineClientError('CAPABILITY_MISSING', 'snapshot.create is unavailable');
+    }
+
+    const params: Record<string, unknown> = { root: input.root };
+    if (input.maxBytes !== undefined) params['maxBytes'] = input.maxBytes;
+    if (input.maxFiles !== undefined) params['maxFiles'] = input.maxFiles;
+    return parseSnapshotArtifact(await this.request('snapshot.create', params, deadlineMs));
   }
 
   async close(keepArtifacts = false): Promise<void> {
@@ -372,6 +408,28 @@ function parseEngineInfo(value: unknown): EngineInfo {
   };
 }
 
+function parseSnapshotArtifact(value: unknown): SnapshotArtifact {
+  if (
+    !isRecord(value) ||
+    typeof value['tarPath'] !== 'string' ||
+    !isAbsolute(value['tarPath']) ||
+    value['tarPath'].includes('\0') ||
+    typeof value['sha256'] !== 'string' ||
+    !/^[a-f0-9]{64}$/.test(value['sha256'])
+  ) {
+    throw new EngineClientError('PROTOCOL_ERROR', 'snapshot.create response is invalid');
+  }
+
+  const fileCount = nonNegativeInteger(value['fileCount'], 'snapshot.create result count');
+  const bytes = nonNegativeInteger(value['bytes'], 'snapshot.create result count');
+  return {
+    tarPath: value['tarPath'],
+    sha256: value['sha256'],
+    fileCount,
+    bytes,
+  };
+}
+
 function positiveInteger(value: unknown): number {
   if (typeof value !== 'number' || !Number.isSafeInteger(value) || value <= 0) {
     throw new EngineClientError('PROTOCOL_ERROR', 'engine.info limit is invalid');
@@ -379,9 +437,13 @@ function positiveInteger(value: unknown): number {
   return value;
 }
 
-function nonNegativeInteger(value: unknown): number {
+function isPositiveSafeInteger(value: number): boolean {
+  return Number.isSafeInteger(value) && value > 0;
+}
+
+function nonNegativeInteger(value: unknown, label = 'engine.info limit'): number {
   if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
-    throw new EngineClientError('PROTOCOL_ERROR', 'engine.info limit is invalid');
+    throw new EngineClientError('PROTOCOL_ERROR', `${label} is invalid`);
   }
   return value;
 }
