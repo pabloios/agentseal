@@ -2,9 +2,11 @@ import json
 import sys
 import unittest
 from io import BytesIO
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from engine.rpc import serve
+from engine.sandbox import SandboxExecutionError
 
 
 class EngineRpcTests(unittest.TestCase):
@@ -108,9 +110,104 @@ class EngineRpcTests(unittest.TestCase):
         self.assertTrue(responses[1]["ok"])
         self.assertEqual(responses[1]["result"]["shutdown"], True)
 
+    def test_sandbox_run_executes_only_when_container_capability_is_available(self):
+        requests = _request("r-0", "engine.info") + _request(
+            "r-1",
+            "sandbox.run",
+            params={"command": ["/work/hook.sh", "arg"], "timeoutMs": 1500},
+        )
+        output = BytesIO()
+        execution = SimpleNamespace(exit_code=7, timed_out=True)
+        with (
+            patch("engine.rpc._sandbox_available", return_value=True),
+            patch("engine.rpc.run_traced_command", return_value=execution) as run,
+        ):
+            serve(BytesIO(requests), output)
 
-def _request(request_id: str, method: str, *, version: int = 1) -> bytes:
-    params = {"keepArtifacts": False} if method == "engine.shutdown" else {}
+        info, response = [json.loads(line) for line in output.getvalue().splitlines()]
+        self.assertTrue(info["result"]["capabilities"]["sandbox"]["available"])
+        self.assertTrue(response["ok"])
+        self.assertEqual(response["result"], {"exitCode": 7, "timedOut": True})
+        run.assert_called_once_with(["/work/hook.sh", "arg"], timeout_seconds=1.5)
+
+    def test_sandbox_run_rejects_timeout_above_runner_limit(self):
+        requests = _request("r-0", "engine.info") + _request(
+            "r-1",
+            "sandbox.run",
+            params={"command": ["/work/hook.sh"], "timeoutMs": 30_001},
+        )
+        output = BytesIO()
+        with (
+            patch("engine.rpc._sandbox_available", return_value=True),
+            patch("engine.rpc.run_traced_command") as run,
+        ):
+            serve(BytesIO(requests), output)
+
+        _, response = [json.loads(line) for line in output.getvalue().splitlines()]
+        self.assertFalse(response["ok"])
+        self.assertEqual(response["error"]["code"], "INVALID_PARAMS")
+        run.assert_not_called()
+
+    def test_sandbox_run_rejects_invalid_command_before_checking_capability(self):
+        requests = _request("r-0", "engine.info") + _request(
+            "r-1", "sandbox.run", params={"command": ["/work/hook\x00.sh"]}
+        )
+        output = BytesIO()
+        with (
+            patch("engine.rpc._sandbox_available", return_value=False),
+            patch("engine.rpc.run_traced_command") as run,
+        ):
+            serve(BytesIO(requests), output)
+
+        _, response = [json.loads(line) for line in output.getvalue().splitlines()]
+        self.assertEqual(response["error"]["code"], "INVALID_PARAMS")
+        run.assert_not_called()
+
+    def test_sandbox_run_reports_runner_failures_explicitly(self):
+        requests = _request("r-0", "engine.info") + _request(
+            "r-1", "sandbox.run", params={"command": ["/work/hook.sh"]}
+        )
+        output = BytesIO()
+        with (
+            patch("engine.rpc._sandbox_available", return_value=True),
+            patch(
+                "engine.rpc.run_traced_command",
+                side_effect=SandboxExecutionError("fixture failure"),
+            ),
+        ):
+            serve(BytesIO(requests), output)
+
+        _, response = [json.loads(line) for line in output.getvalue().splitlines()]
+        self.assertFalse(response["ok"])
+        self.assertEqual(response["error"]["code"], "SANDBOX_UNAVAILABLE")
+        self.assertEqual(response["error"]["message"], "sandbox workload could not be started")
+
+    def test_sandbox_run_is_not_available_outside_the_sandbox_container(self):
+        requests = _request("r-0", "engine.info") + _request(
+            "r-1", "sandbox.run", params={"command": ["/work/hook.sh"]}
+        )
+        output = BytesIO()
+        with (
+            patch("engine.rpc._sandbox_available", return_value=False),
+            patch("engine.rpc.run_traced_command") as run,
+        ):
+            serve(BytesIO(requests), output)
+
+        _, response = [json.loads(line) for line in output.getvalue().splitlines()]
+        self.assertFalse(response["ok"])
+        self.assertEqual(response["error"]["code"], "CAPABILITY_MISSING")
+        run.assert_not_called()
+
+
+def _request(
+    request_id: str,
+    method: str,
+    *,
+    version: int = 1,
+    params: dict[str, object] | None = None,
+) -> bytes:
+    if params is None:
+        params = {"keepArtifacts": False} if method == "engine.shutdown" else {}
     return (
         json.dumps(
             {

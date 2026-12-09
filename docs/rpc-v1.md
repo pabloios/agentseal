@@ -349,6 +349,22 @@ interface RpcError {
 
 ### 7.4 `sandbox.run`
 
+**Implementación actual:** el servidor anuncia `capabilities.sandbox.available`
+solo si valida el marcador de la imagen. `sandbox.run` acepta un `command`
+(argv) y `timeoutMs` opcional (1–30 000 ms; por defecto 30 000), y devuelve
+`exitCode` y `timedOut`. El método solo ejecuta dentro de la imagen AgentSeal;
+el cliente debe fijar `deadlineMs` con margen de limpieza por encima de
+`timeoutMs`.
+El proceso RPC no inicia el runtime de contenedor. El controlador, la
+verificación de `snapshotSha256`, la recolección de artefactos y la CLI siguen
+pendientes. El ejemplo siguiente describe el contrato objetivo completo, aún
+no soportado por este slice.
+
+```json
+{"v":1,"id":"r-1","method":"sandbox.run","params":{"command":["/work/hook.sh"],"timeoutMs":30000}}
+{"v":1,"id":"r-1","ok":true,"result":{"exitCode":0,"timedOut":false},"elapsedMs":412}
+```
+
 **El único método que ejecuta código.** Todo lo demás es análisis estático.
 
 ```json

@@ -4,6 +4,15 @@ import sys
 from time import monotonic
 from typing import BinaryIO
 
+from engine.sandbox import (
+    MAX_TIMEOUT_SECONDS,
+    SandboxEnvironmentError,
+    SandboxExecutionError,
+    SandboxExecutionResult,
+    assert_sandbox_container,
+    run_traced_command,
+)
+
 
 PROTOCOL_VERSION = 1
 ENGINE_VERSION = "0.1.0-alpha.0"
@@ -86,6 +95,24 @@ def serve(input_stream: BinaryIO, output_stream: BinaryIO) -> None:
                 _require_shutdown_params(request["params"])
                 response = _success(request_id, {"shutdown": True}, started)
                 shutdown = True
+            elif request["method"] == "sandbox.run":
+                command, timeout_seconds = _sandbox_params(request["params"])
+                if not _sandbox_available():
+                    raise RpcRequestError(
+                        "CAPABILITY_MISSING",
+                        "sandbox.run requires the AgentSeal sandbox image",
+                    )
+                try:
+                    result = run_traced_command(command, timeout_seconds=timeout_seconds)
+                except SandboxEnvironmentError as error:
+                    raise RpcRequestError(
+                        "SANDBOX_UNAVAILABLE", "sandbox image is invalid"
+                    ) from error
+                except SandboxExecutionError as error:
+                    raise RpcRequestError(
+                        "SANDBOX_UNAVAILABLE", "sandbox workload could not be started"
+                    ) from error
+                response = _success(request_id, _sandbox_result(result), started)
             elif request["method"] in _KNOWN_METHODS:
                 raise RpcRequestError("CAPABILITY_MISSING", "method capability is unavailable")
             else:
@@ -185,7 +212,7 @@ def _engine_info() -> dict[str, object]:
             "ast": [],
             "snapshot": False,
             "sandbox": {
-                "available": False,
+                "available": _sandbox_available(),
                 "runtime": None,
                 "runtimeVersion": None,
                 "imageDigest": None,
@@ -195,6 +222,49 @@ def _engine_info() -> dict[str, object]:
             "redact": False,
         },
     }
+
+
+def _sandbox_available() -> bool:
+    try:
+        assert_sandbox_container()
+    except SandboxEnvironmentError:
+        return False
+    return True
+
+
+def _sandbox_params(params: dict[str, object]) -> tuple[list[str], float]:
+    if set(params) - {"command", "timeoutMs"} or "command" not in params:
+        raise RpcRequestError(
+            "INVALID_PARAMS", "sandbox.run requires command and optional timeoutMs"
+        )
+
+    command = params["command"]
+    if (
+        not isinstance(command, list)
+        or not command
+        or any(
+            not isinstance(argument, str) or not argument or "\0" in argument
+            for argument in command
+        )
+    ):
+        raise RpcRequestError(
+            "INVALID_PARAMS", "sandbox.run command must be a non-empty argument array"
+        )
+
+    timeout_ms = params.get("timeoutMs", MAX_TIMEOUT_SECONDS * 1000)
+    if (
+        isinstance(timeout_ms, bool)
+        or not isinstance(timeout_ms, int)
+        or not 1 <= timeout_ms <= MAX_TIMEOUT_SECONDS * 1000
+    ):
+        raise RpcRequestError(
+            "INVALID_PARAMS", "sandbox.run timeoutMs is outside the allowed range"
+        )
+    return command, timeout_ms / 1000
+
+
+def _sandbox_result(result: SandboxExecutionResult) -> dict[str, object]:
+    return {"exitCode": result.exit_code, "timedOut": result.timed_out}
 
 
 def _success(request_id: str, result: dict[str, object], started: float) -> dict[str, object]:
