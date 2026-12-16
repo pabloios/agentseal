@@ -22,7 +22,7 @@
     "cli": "node packages/cli/dist/main.js"
   },
   "devDependencies": {
-    "@types/node": "^24.7.0",
+    "@types/node": "^26.6.11",
     "@types/picomatch": "^4.0.3",
     "@vitest/coverage-v8": "5.1.2",
     "typescript": "~5.9.3",
