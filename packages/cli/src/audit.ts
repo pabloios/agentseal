@@ -10,7 +10,15 @@ import {
   type RegistryName,
 } from '@lockagent/core';
 import type { AuditArgs } from './args.js';
-import { extractPackages, lookupPackage, missingPackageFinding, type PackageStatus } from './packages.js';
+import {
+  extractMcpPackages,
+  extractPackages,
+  isNewPackage,
+  lookupPackage,
+  missingPackageFinding,
+  newPackageFinding,
+  type PackageLookup,
+} from './packages.js';
 import { reviewArtifact, type Backend } from './semantic.js';
 
 const MAX_LOOKUPS = 50;
@@ -67,24 +75,30 @@ async function auditPackages(
   findings: Finding[],
   notes: string[],
 ): Promise<void> {
-  const seen = new Map<string, PackageStatus>();
+  const seen = new Map<string, PackageLookup>();
   let skipped = 0;
   for (const { artifact, content } of files) {
-    for (const mention of extractPackages(content)) {
+    const mentions = artifact.kind === 'mcp'
+      ? [...extractPackages(content), ...extractMcpPackages(content)]
+      : extractPackages(content);
+    for (const mention of mentions) {
       const key: `${RegistryName}:${string}` = `${mention.registry}:${mention.name}`;
-      let status = seen.get(key);
-      if (status === undefined) {
+      let lookup = seen.get(key);
+      if (lookup === undefined) {
         if (seen.size >= MAX_LOOKUPS) {
           skipped += 1;
           continue;
         }
-        status = await lookupPackage(mention.registry, mention.name);
-        seen.set(key, status);
+        lookup = await lookupPackage(mention.registry, mention.name);
+        seen.set(key, lookup);
       }
-      if (status === 'missing') findings.push(missingPackageFinding(artifact, mention));
+      if (lookup.status === 'missing') findings.push(missingPackageFinding(artifact, mention));
+      if (lookup.createdAt !== undefined && isNewPackage(lookup)) {
+        findings.push(newPackageFinding(artifact, mention, lookup.createdAt));
+      }
     }
   }
-  const unknown = [...seen.values()].filter((status) => status === 'unknown').length;
+  const unknown = [...seen.values()].filter((lookup) => lookup.status === 'unknown').length;
   if (unknown > 0) notes.push(`${unknown} package(s) could not be checked`);
   if (skipped > 0) notes.push(`${skipped} package mention(s) over the ${MAX_LOOKUPS} lookup limit`);
 }

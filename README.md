@@ -44,7 +44,7 @@ Spanish are both welcome. If LockAgent is useful to you, a ⭐ helps others find
 | 12 behavioral rules over the sandbox trace | 🧪 |
 | Sandbox MCP probe and egress allowlist from the CLI | ⛔ |
 | SARIF output (`scan --sarif`), GitHub Action, Claude Code plugin ([docs/ci.md](docs/ci.md)) | 🧪 |
-| `audit --packages` (nonexistent packages) and `audit --semantic` (LLM review) | 🧪 |
+| `audit --packages` (nonexistent or newly published packages, including MCP server packages) and `audit --semantic` (LLM review) | 🧪 |
 
 ## Quick start
 

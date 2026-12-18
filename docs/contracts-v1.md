@@ -815,6 +815,28 @@ remediation: >
   estar registrado por un atacante en cualquier momento.
 ```
 
+`audit --packages` también lee los servidores MCP configurados (`mcpServers`,
+`servers` o `mcp.servers`) y extrae el paquete que descarga cada lanzador
+(`npx`, `bunx`, `pnpm dlx`, `uvx`, `pipx run`). Esos paquetes pasan por la
+misma comprobación.
+
+```yaml
+id: AS-PKG-002
+version: 1
+title: Instrucciones o servidor MCP que usan un paquete publicado hace menos de 30 días
+severity: medium
+confidence: low
+surface: package
+requires: [registry]
+mappings: [OWASP-LLM-03]
+match:
+  registry: { status: [exists], created_within_days: 30 }
+remediation: >
+  Revisa quién publica el paquete y fija una versión exacta. Un paquete muy
+  nuevo con un nombre parecido a uno conocido es el patrón típico de
+  typosquatting.
+```
+
 ### 5.6 Cross-agent: un agente reescribe la config de otro
 
 ```yaml
